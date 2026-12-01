@@ -1,4 +1,5 @@
 list(APPEND PROBLEMS poisson)
+list(APPEND PROBLEMS axial_symm)
 
 # Assuming all files in the directory are tests
 if (ZEPHYR_PROBLEMS_ALL)

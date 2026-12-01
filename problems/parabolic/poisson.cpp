@@ -5,228 +5,104 @@
 #include <zephyr/utils/threads.h>
 #include <zephyr/utils/stopwatch.h>
 
+#include <zephyr/math/sle/iter_methods.h>
+#include <zephyr/utils/pyplot.h>
+#include <zephyr/utils/numpy.h>
+
+using namespace zephyr;
 using namespace zephyr::geom;
 using namespace zephyr::mesh;
 using namespace zephyr::io;
+using namespace zephyr::math::iter_methods;
 using generator::Rectangle;
 using zephyr::utils::Stopwatch;
 using zephyr::utils::threads;
 
-double left_x(const EuCell& cell) {
-    return 0.0;
+double tau = 0.001, nu = 0.99;
+double t_cur = tau, t_end = 1.0e-2;
+int mesh_size = 100000;
+double L = 10.0, H = 10.0;
+double sigma = 1.0;
+double q = 10.0;
+Storable<double> u_tmp, u_cur;
+double eps = 1e-4, omega = 0.3, front_eps = 1e-3;
+
+double get_lambda(const EuCell& cell, const EuFace& face, Storable<double> u) {
+	double coef = (face.center() - cell.center()).norm() / (face.neib_center() - cell.center()).norm();
+	double lam_i = std::pow(cell[u] + 1e-6, sigma);
+	double lam_j = std::pow(face.neib(u) + 1e-6, sigma);
+	return (1 - coef) * lam_i + coef * lam_j;
 }
 
-double right_x(const EuCell& cell) {
-  	double y = cell.y();
-    return std::sin(5) * std::cos(M_PI * std::pow(y, 2) / 2);
-}
-
-double left_y(const EuCell& cell) {
-  	double x = cell.x();
-    return std::sin(5 * x);
-}
-
-double right_y(const EuCell& cell) {
-    double x = cell.x();
-  	return -std::sin(5 * x);
+double init_cond(const EuCell& cell) {
+	double x = cell.x(), y = cell.y();
+	double r = sqrt(x * x + y * y);
+	bool before_front = r < 2 / std::sqrt(sigma / (sigma + 1)) * std::pow(t_cur, 0.5 / sigma);
+	return before_front ? (q / (4 * M_PI)) * std::pow(t_cur, -1 / sigma) * std::pow(1 - sigma / (4 * (sigma + 1)) * r * r / std::pow(t_cur, 1 / sigma), 1 / sigma) : 0.0;
 }
 
 double func(const EuCell& cell) {
-  	double x = cell.x();
-    double y = cell.y();
-    return std::sin(5 * x) * (
-        (25 + std::pow(M_PI * y, 2)) * std::cos(M_PI * std::pow(y, 2) / 2) +
-        M_PI * std::sin(M_PI * std::pow(y, 2) / 2)
-    );
+	return 0.0;
 }
 
-template <typename T = double>
-using operator_t = std::function<T(const EuCell&, Storable<T>)>;
+operator_t OpP = [](const EuCell& cell, Storable<double> u) {
+	double res = cell[u];
+	return res;
+};
 
-operator_t<> OpL = [](const EuCell& cell, Storable<double> u) {
+operator_t OpL1 = [](const EuCell& cell, Storable<double> u) {
 	double res = 0.0;
     for (auto face: cell.faces()) {
-    	if (face.is_boundary()) {
-          	double coef = face.area() /
-                        (face.center() - cell.center()).norm() /
-                        cell.volume();
-    		res += cell[u] * coef;
-    	} else {
+    	if (!face.is_boundary())  {
           	double coef = face.area() /
                         (face.neib_center() - cell.center()).norm() /
-                        cell.volume();
-    		res += (cell[u] - face.neib(u)) * coef;
+                        cell.volume() * get_lambda(cell, face, u_tmp);
+    		double proj = face.normal().dot(face.neib_center() - cell.center()) / face.normal().norm() / (face.neib_center() - cell.center()).norm();
+    		res += (cell[u] - face.neib(u)) * coef * proj;
     	}
     }
     return res;
 };
 
-template <typename T = double>
-using rhs_t = std::function<T(const EuCell&)>;
-
-rhs_t<> RHS = [](const EuCell& cell) {
-    double res = func(cell);
-    for (auto face: cell.faces()) {
-    	if (face.is_boundary()) {
-          	double coef = face.area() /
-                        (face.center() - cell.center()).norm() /
-                        cell.volume();
-    		if (face.normal().x() < 0) {
-               	res += left_x(cell) * coef;
-            } else if (face.normal().x() > 0) {
-              	res += right_x(cell) * coef;
-            } else if (face.normal().y() < 0) {
-              	res += left_y(cell) * coef;
-            } else if (face.normal().y() > 0) {
-            	res += right_y(cell) * coef;
-            }
-    	}
+operator_t OpL2 = [](const EuCell& cell, Storable<double> u) {
+	double res = 0.0;
+	for (auto face: cell.faces()) {
+		if (!face.is_boundary())  {
+			double coef = face.area() /
+					  (face.neib_center() - cell.center()).norm() /
+					  cell.volume() * get_lambda(cell, face, u);
+			double proj = face.normal().dot(face.neib_center() - cell.center()) / face.normal().norm() / (face.neib_center() - cell.center()).norm();
+			res += (cell[u] - face.neib(u)) * coef * proj;
+		}
 	}
+	return res;
+};
+
+operator_t OpA = [](const EuCell& cell, Storable<double> u) {
+	return OpP(cell, u) + tau * nu * OpL1(cell, u);
+};
+
+rhs_t RHS = [](const EuCell& cell) {
+    double res = func(cell);
+	res *= tau;
+	res += OpP(cell, u_cur) - tau * (1 - nu) * OpL2(cell, u_cur);
     return res;
 };
 
 double aim_func(const EuCell& cell) {
   	double x = cell.x(), y = cell.y();
-    return std::sin(5 * x) * std::cos(M_PI * std::pow(y, 2) / 2);
+	double r = sqrt(x * x + y * y);
+	bool before_front = r < 2 / std::sqrt(sigma / (sigma + 1)) * std::pow(t_cur, 0.5 / sigma);
+    return before_front ? (q / (4 * M_PI)) * std::pow(t_cur, -1 / sigma) * std::pow(1 - sigma / (4 * (sigma + 1)) * r * r / std::pow(t_cur, 1 / sigma), 1 / sigma) : 0.0;
 }
 
-template <typename T = double>
-struct options_t {
-   int max_iters = 20000;
-   double rtol = 0.0;
-   bool use_initial = false;
-   std::function<void(EuMesh&, Storable<T>)> callback = nullptr;
-};
-
-// Метод сопряженных градиентов
-template <typename T = double>
-void cg_solver(EuMesh& mesh, Storable<T> u, const operator_t<T>& OpL, const rhs_t<T>& RHS, const options_t<T>& opts) {
-  	//Использовать начальное приближение?
-	if (!opts.use_initial) {
-    	mesh.for_each([u](EuCell cell) {
-            cell[u] = 0.0;
-    	});
-	}
-
-    //Переменные для хранения на сетке. Невязка и правая часть (без невязки никак не обойтись(?))
-    Storable<T> r_cur = mesh.add<T>("r_cur");
-    Storable<T> p_cur = mesh.add<T>("p_cur");
-
-    // Инициализация начальных значений для r_cur и p_cur
-    T max_rhs = mesh.max([r_cur, p_cur, u, OpL, RHS](EuCell cell) {
-      	cell[r_cur] = OpL(cell, u) - RHS(cell);
-        cell[p_cur] = -cell[r_cur];
-        return RHS(cell);
-    });
-
-    int counter = 0;
-    T tau, max_r;
-    T vdot_r_cur = 0, vdot_r_prev = 1, vdot_lp_cur;
-    T beta;
-
-    vdot_r_cur = mesh.sum([r_cur](EuCell cell) {
-  		return cell[r_cur] * cell[r_cur];
-	}, 0.0);
-
-    vdot_lp_cur = mesh.sum([p_cur, OpL](EuCell cell) {
-        return OpL(cell, p_cur) * cell[p_cur];
-    }, 0.0);
-
-    do {
-        tau = vdot_r_cur / vdot_lp_cur;
-        vdot_r_prev = vdot_r_cur;
-        vdot_r_cur = 0;
-        max_r = mesh.max([u, r_cur, p_cur, OpL, tau, &vdot_r_cur](EuCell cell) {
-          	cell[u] += tau * cell[p_cur];
-          	cell[r_cur] += tau * OpL(cell, p_cur);
-            vdot_r_cur += cell[r_cur] * cell[r_cur];
-            return cell[r_cur];
-        });
-
-        beta = vdot_r_cur / vdot_r_prev;
-
-        mesh.for_each([r_cur, p_cur, beta](EuCell cell) {
-          	cell[p_cur] = -cell[r_cur] + beta * cell[p_cur];
-        });
-
-        vdot_lp_cur = mesh.sum([p_cur, OpL](EuCell cell) {
-          	return OpL(cell, p_cur) * cell[p_cur];
-        }, 0.0);
-
-        counter++;
-        if (counter % 1000 == 0) {
-            std::cout << "Iteration: " << counter << "; Error: " << max_r / max_rhs << std::endl;
-        }
-    } while ((max_r / max_rhs > opts.rtol) && (counter < opts.max_iters));
-    if (opts.callback) {
-      	opts.callback(mesh, u);
-    }
-}
-
-template <typename T = double>
-void solver(EuMesh& mesh, Storable<T> u, const operator_t<T>& OpL, const rhs_t<T>& RHS, const options_t<T>& opts) {
-    //Использовать начальное приближение?
-	if (!opts.use_initial) {
-    	mesh.for_each([u](EuCell cell) {
-            cell[u] = 0.0;
-    	});
-	}
-
-    //Переменные для хранения на сетке. Невязка и правая часть (без невязки никак не обойтись(?))
-    Storable<T> r_cur = mesh.add<T>("r_cur");
-    Storable<T> rhs = mesh.add<T>("rhs");
-
-    //Инициализация правой части
-    T max_rhs = mesh.max([rhs, RHS](EuCell cell) {
-      	cell[rhs] = RHS(cell);
-        return cell[rhs];
-    });
-
-    int counter = 0;
-    T tau, max_r;
-    T vdot_r_cur = 0, vdot_lr_cur = 1;
-
-    //Начало цикла
-    do {
-        tau = vdot_r_cur / vdot_lr_cur; //Обновление значения тау
-
-        vdot_r_cur = 0;
-        vdot_lr_cur = 0;
-
-        // Обновление текущего приближения u, подсчет ошибки, обновление значения невязки
-    	max_r = mesh.max([u, r_cur, rhs, OpL, tau, &vdot_r_cur, &vdot_lr_cur](EuCell cell){
-			cell[u] -= tau * cell[r_cur];
-
-    		// OpL использует соседние ячейки, что может быть некорректно в данном месте
-            // Может возникнуть ситуация, когда для текущей ячейки соседние еще не обновили значение u
-			cell[r_cur] = OpL(cell, u) - cell[rhs];
-			vdot_r_cur += cell[r_cur] * cell[r_cur];
-			vdot_lr_cur += OpL(cell, r_cur) * cell[r_cur]; //Аналогичная ситуация только для значения r_cur
-			return cell[r_cur];
-		});
-        // Ниже в закомментирован код для данного метода из теории
-//        // Обновление значения u
-//      	mesh.for_each([u, r_cur, tau](EuCell cell){
-//            cell[u] -= tau * cell[r_cur];
-//      	});
-//        // Подсчет ошибки и обновление невязки
-//    	max_err = mesh.max([u, r_cur, rhs, OpL](EuCell cell){
-//			cell[r_cur] = OpL(cell, u) - cell[rhs];
-//			return cell[r_cur];
-//		});
-//        // Подсчет скалярных произведений для вычисления тау
-//    	mesh.for_each([r_cur, OpL, &vdot_r_cur, &vdot_lr_cur](EuCell cell){
-//			vdot_r_cur += cell[r_cur] * cell[r_cur];
-//			vdot_lr_cur += OpL(cell, r_cur) * cell[r_cur];
-//		});
-        counter++;
-        if (counter % 1000 == 0) {
-            std::cout << "Iteration: " << counter << "; Error: " << max_r / max_rhs << std::endl;
-        }
-    } while ((max_r / max_rhs > opts.rtol) && (counter < opts.max_iters));
-    if (opts.callback) {
-      	opts.callback(mesh, u);
-    }
+void callback(EuMesh& mesh, Storable<double> u, int iter_num, double r_err) {
+	// static std::ofstream log("iterations.log");
+	// double norm_r = mesh.sum([&](EuCell cell) {
+	// 	double tmp = RHS(cell, u) - OpL(cell, u);
+	// 	return tmp * tmp;
+	// }, 0.0);
+	// log << "Iteration: " << iter_num << "; Error: " << std::sqrt(norm_r) << std::endl;
 }
 
 int main() {
@@ -234,27 +110,35 @@ int main() {
 	threads::on();
 
     //Создание сетки
-    Rectangle gen(0.0, 1.0, 0.0, sqrt(2), true);  // [x_min, x_max, y_min, y_max]
-    gen.set_nx(200);
+    Rectangle gen(-L, L, -H, H, false);  // [x_min, x_max, y_min, y_max]
+    gen.set_size(mesh_size);
     gen.set_boundaries({.left=Boundary::WALL, .right=Boundary::WALL,
                         .bottom=Boundary::WALL, .top=Boundary::WALL});
     EuMesh mesh(gen);
 
     //Переменные для хранения на сетке
-    Storable<double> u_cur = mesh.add<double>("u_cur");
+    Storable<double> u_next = mesh.add<double>("u_next");
+	u_tmp = mesh.add<double>("u_tmp");
+	u_cur = mesh.add<double>("u_cur");
     Storable<double> u_orig = mesh.add<double>("u_orig");
+	Storable<double> u_diff = mesh.add<double>("u_diff");
 
     //Файл для записи
     PvdFile pvd("poisson", "output");
 
     //Переменные для хранения на файле
-    pvd.variables.append("u_approx", u_cur);
+    pvd.variables.append("u_approx", u_next);
     pvd.variables.append("u_orig", u_orig);
+	pvd.variables.append("u_diff", u_diff);
 
     //Точное значение
     mesh.for_each(
-        [u_orig](EuCell cell) {
+        [&](EuCell cell) {
 			cell[u_orig] = aim_func(cell);
+        	cell[u_next] = init_cond(cell);
+        	cell[u_diff] = std::abs(cell[u_orig] - cell[u_next]);
+        	cell[u_cur] = cell[u_next];
+			cell[u_tmp] = cell[u_next];
         }
     );
 
@@ -262,16 +146,60 @@ int main() {
     Stopwatch elapsed;
 
     //Гиперпарметры
-    options_t<> opts;
+    options_t opts;
+	opts.max_iters = 3000;
+	opts.atol = 1e-16;
+	opts.rtol = 1e-16;
+	// opts.callback = callback;
+	// opts.callback_period = 10;
+	opts.use_initial = true;
+	opts.r_cur = mesh.add<double>("r_cur");
+	opts.p_cur = mesh.add<double>("p_cur");
+	opts.lp_cur = mesh.add<double>("lp_cur");
+	opts.lp_prev = mesh.add<double>("lp_prev");
+	opts.llp_prev = mesh.add<double>("llp_prev");
+	opts.s_cur = mesh.add<double>("s_cur");
+	opts.ls_cur = mesh.add<double>("ls_cur");
+	opts.r0 = mesh.add<double>("r0");
 
+	double num = 1.0, denom = 1.0;
     //Решатель
     elapsed.resume();
-    solver<>(mesh, u_cur, OpL, RHS, opts);
+	for (int i = 1; i <= int(t_end / tau); i++) {
+		num = 1.0; denom = 1.0;
+		if (i % 1 == 0) {
+			double err = mesh.sum([&](EuCell cell) {
+				return std::pow(cell[u_orig] - cell[u_next], 2);
+			}, 0.0);
+			std::cout << "Current time: \t" << t_cur << "\tError: \t" << std::sqrt(err) / mesh_size << std::endl;
+		}
+		pvd.save(mesh, t_cur);
+		t_cur += tau;
+		while (num / denom > eps) {
+			bicgstab(mesh, u_next, OpA, RHS, opts);
+			Eigen::Vector2d tmp = mesh.sum([&](EuCell cell) {
+				cell[u_orig] = aim_func(cell);
+				cell[u_next] = omega * cell[u_next] + (1 - omega) * cell[u_tmp];
+				double res_diff = std::pow(cell[u_next] - cell[u_tmp], 2);
+				cell[u_tmp] = cell[u_next];
+				cell[u_diff] = std::abs(cell[u_orig] - cell[u_next]);
+				return Eigen::Vector2d({res_diff, std::pow(cell[u_next], 2)});
+			}, Eigen::Vector2d({0.0, 0.0}));
+			num = std::sqrt(tmp[0]);
+			denom = std::sqrt(tmp[1]);
+		}
+		mesh.for_each([&](EuCell& cell) {
+			cell[u_cur] = cell[u_next];
+		});
+	}
+
+	double energy = mesh.sum([&](EuCell cell) {
+		return cell[u_next] * cell.volume();
+	}, 0.0);
+	std::cout << "Energy: " << energy << std::endl;
     elapsed.stop();
 
     std::cout << "Elapsed time: " << elapsed.extended_time()
               << " ( " << elapsed.milliseconds() << " ms)" << std::endl;
-
-    pvd.save(mesh, 1);
     return 0;
 }
