@@ -5,6 +5,7 @@
 
 #include <zephyr/geom/intersection.h>
 #include <zephyr/geom/primitives/polyhedron.h>
+#include <cassert>
 
 namespace zephyr::geom {
 
