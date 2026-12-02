@@ -4,11 +4,11 @@
 #include <zephyr/io/pvd_file.h>
 #include <zephyr/utils/threads.h>
 #include <zephyr/utils/stopwatch.h>
-#include <zephyr/math/sle/iter_methods.h>
+#include <zephyr/math/sle/iterative.h>
 
 using namespace zephyr::geom;
 using namespace zephyr::mesh;
-using namespace zephyr::math::iter_methods;
+using namespace zephyr::math::iterative;
 using namespace zephyr::io;
 using generator::Rectangle;
 using zephyr::utils::Stopwatch;
