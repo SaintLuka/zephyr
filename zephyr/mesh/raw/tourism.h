@@ -42,6 +42,10 @@ public:
     template<typename T>
     Storable<T> add_node_data(const std::string& name, int count);
 
+    /// @brief Удалить последний (!) тип данных в border/ghosts
+    template <typename T>
+    void pop_cell_data(Storable<T> type);
+
     /// @brief Поменять местами два типа в хранилище
     template<typename T>
     void swap_cell_data(Storable<T> var1, Storable<T> var2);
@@ -367,6 +371,12 @@ Storable<T> Tourism::add_node_data(const std::string& name, int count) {
         throw std::runtime_error("Tourism error: different types in border and ghost nodes #2");
     }
     return res1;
+}
+
+template<typename T>
+void Tourism::pop_cell_data(Storable<T> type) {
+    border_cells_.data.pop(type);
+    ghost_cells_.data.pop(type);
 }
 
 template<typename T>

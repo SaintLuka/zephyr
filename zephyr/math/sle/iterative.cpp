@@ -6,10 +6,10 @@ namespace zephyr::math::iterative {
 
 using zephyr::utils::threads;
 
-void sd(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS, const options_t& opts) {
+void sd(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS, const options_t& opts) {
 	//Использовать начальное приближение?
 	if (!opts.use_initial) {
-    	mesh.for_each([u](EuCell cell) {
+    	mesh.for_each([u](Cell cell) {
             cell[u] = 0.0;
     	});
 	}
@@ -20,7 +20,7 @@ void sd(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RH
     Storable<double> lr_prev = opts.lr_prev;
 
     //Инициализация правой части
-    double norm_rhs = std::sqrt(mesh.sum([&](EuCell cell) {
+    double norm_rhs = std::sqrt(mesh.sum([&](Cell cell) {
     	double tmp = RHS(cell);
         cell[r_cur] = OpL(cell, u) - tmp;
         return tmp * tmp;
@@ -30,7 +30,7 @@ void sd(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RH
 
     // Если правая часть равна 0, то завершаем функцию
     if (norm_rhs == 0) {
-    	mesh.for_each([u](EuCell cell) {
+    	mesh.for_each([u](Cell cell) {
 			cell[u] = 0.0;
 		});
         if (opts.callback) {
@@ -39,7 +39,7 @@ void sd(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RH
         return;
     }
 
-    mesh.for_each([&](EuCell cell) {
+    mesh.for_each([&](Cell cell) {
       	cell[lr_cur] = OpL(cell, r_cur);
     });
 
@@ -47,7 +47,7 @@ void sd(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RH
     double tau, norm_r;
     double tau_num = 0, tau_denom = 0;
 
-	Eigen::Vector3d tmp = mesh.sum([&](EuCell cell) {
+	Eigen::Vector3d tmp = mesh.sum([&](Cell cell) {
 		return Eigen::Vector3d({cell[r_cur] * cell[r_cur], cell[r_cur] * cell[lr_cur], cell[r_cur] * cell[r_cur]});
     }, Eigen::Vector3d({0.0, 0.0, 0.0}));
 	tau_num = tmp[0];
@@ -68,7 +68,7 @@ void sd(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RH
     	tau = tau_num / tau_denom;
 
         //Подсчет ошибки, обновление невязки и обновление приближения
-    	Eigen::Vector3d tmp = mesh.sum([&](EuCell cell) {
+    	Eigen::Vector3d tmp = mesh.sum([&](Cell cell) {
 			cell[u] -= tau * cell[r_cur];
 			cell[r_cur] -= tau * cell[lr_prev];
 			cell[lr_cur] = cell[lr_prev] - tau * OpL(cell, lr_prev);
@@ -86,10 +86,10 @@ void sd(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RH
     }
 }
 
-void cg(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS, const options_t& opts) {
+void cg(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS, const options_t& opts) {
 	//Использовать начальное приближение?
 	if (!opts.use_initial) {
-    	mesh.for_each([&](EuCell cell) {
+    	mesh.for_each([&](Cell cell) {
             cell[u] = 0.0;
     	});
 	}
@@ -100,7 +100,7 @@ void cg(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RH
     Storable<double> lp_cur = opts.lp_cur;
 
     // Инициализация начальных значений для r_cur и p_cur
-    double norm_rhs = std::sqrt(mesh.sum([&](EuCell cell) {
+    double norm_rhs = std::sqrt(mesh.sum([&](Cell cell) {
     	double tmp = RHS(cell);
       	cell[r_cur] = OpL(cell, u) - tmp;
         cell[p_cur] = -cell[r_cur];
@@ -111,7 +111,7 @@ void cg(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RH
 
 	// Если правая часть равна 0, то завершаем функцию
 	if (norm_rhs == 0) {
-		mesh.for_each([&](EuCell cell) {
+		mesh.for_each([&](Cell cell) {
 			cell[u] = 0.0;
 		});
 		if (opts.callback) {
@@ -125,11 +125,11 @@ void cg(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RH
     double tau_num_prev;
     double beta;
 
-	double tau_num_cur = mesh.sum([&](EuCell cell) {
+	double tau_num_cur = mesh.sum([&](Cell cell) {
 		return cell[r_cur] * cell[r_cur];
 	}, 0.0);
 
-    double tau_denom = mesh.sum([&](EuCell cell) {
+    double tau_denom = mesh.sum([&](Cell cell) {
 	    cell[lp_cur] = OpL(cell, p_cur);
 	    return cell[lp_cur] * cell[p_cur];
     }, 0.0);
@@ -144,7 +144,7 @@ void cg(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RH
     		break;
     	}
         tau = tau_num_cur / tau_denom;
-        Eigen::Vector2d tmp = mesh.sum([&](EuCell cell) {
+        Eigen::Vector2d tmp = mesh.sum([&](Cell cell) {
           	cell[u] += tau * cell[p_cur];
           	cell[r_cur] += tau * cell[lp_cur];
             return Eigen::Vector2d({cell[r_cur] * cell[r_cur], std::abs(cell[r_cur])});
@@ -156,7 +156,7 @@ void cg(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RH
 
         beta = tau_num_cur / tau_num_prev;
 
-        tau_denom = mesh.sum([&](EuCell cell) {
+        tau_denom = mesh.sum([&](Cell cell) {
           	cell[p_cur] = -cell[r_cur] + beta * cell[p_cur];
             cell[lp_cur] = beta * cell[lp_cur] - OpL(cell, r_cur);
             return cell[lp_cur] * cell[p_cur];
@@ -169,10 +169,10 @@ void cg(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RH
     }
 }
 
-void bicgstab(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS, const options_t& opts) {
+void bicgstab(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS, const options_t& opts) {
   	//Использовать начальное приближение?
 	if (!opts.use_initial) {
-		mesh.for_each([&](EuCell cell) {
+		mesh.for_each([&](Cell cell) {
 			cell[u] = 0.0;
 		});
 	}
@@ -188,7 +188,7 @@ void bicgstab(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs
 	Storable<double> r0 = opts.r0;
 
 	// Инициализация начальных значений для r_cur и p_cur
-	double norm_rhs = mesh.sum([&](EuCell cell) {
+	double norm_rhs = mesh.sum([&](Cell cell) {
 		double tmp = RHS(cell);
 		cell[r_cur] = tmp - OpL(cell, u);
 		cell[r0] = cell[r_cur];
@@ -200,7 +200,7 @@ void bicgstab(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs
 
 	// Если правая часть равна 0, то завершаем функцию
 	if (norm_rhs == 0) {
-		mesh.for_each([&](EuCell cell) {
+		mesh.for_each([&](Cell cell) {
 			cell[u] = 0.0;
 		});
 		if (opts.callback) {
@@ -214,7 +214,7 @@ void bicgstab(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs
 	double w, w_num, w_denom;
 	double beta, beta_num1, beta_num2;
 
-	Eigen::Vector3d tmp = mesh.sum([&](EuCell cell) {
+	Eigen::Vector3d tmp = mesh.sum([&](Cell cell) {
 		cell[lp_cur] = OpL(cell, p_cur);
 		return Eigen::Vector3d({cell[r0] * cell[r_cur], cell[lp_cur] * cell[r0], cell[r_cur] * cell[r_cur]});
 	}, Eigen::Vector3d({0.0, 0.0, 0.0}));
@@ -234,7 +234,7 @@ void bicgstab(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs
 		mesh.swap(lp_prev, lp_cur);
 		alpha = alpha_num / alpha_denom;
 
-		Eigen::Vector4d tmp = mesh.sum([&](EuCell cell) {
+		Eigen::Vector4d tmp = mesh.sum([&](Cell cell) {
 			cell[s_cur] = cell[r_cur] - alpha * cell[lp_prev];
 			cell[llp_prev] = OpL(cell, lp_prev);
 			cell[ls_cur] = OpL(cell, r_cur) - alpha * cell[llp_prev];
@@ -250,7 +250,7 @@ void bicgstab(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs
 		beta = (beta_num1 / w - beta_num2) / alpha_denom;
 
 
-		Eigen::Vector3d tmp1 = mesh.sum([&](EuCell cell) {
+		Eigen::Vector3d tmp1 = mesh.sum([&](Cell cell) {
 			cell[u] += alpha * cell[p_cur] + w * cell[s_cur];
 			cell[r_cur] = cell[s_cur] - w * cell[ls_cur];
 			cell[p_cur] = cell[r_cur] + beta * (cell[p_cur] - w * cell[lp_prev]);

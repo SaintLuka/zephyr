@@ -1,6 +1,6 @@
 #include <cmath>
 #include <zephyr/geom/generator/rectangle.h>
-#include <zephyr/mesh/euler/eu_mesh.h>
+#include <zephyr/mesh/mesh.h>
 #include <zephyr/io/pvd_file.h>
 #include <zephyr/utils/threads.h>
 #include <zephyr/utils/stopwatch.h>
@@ -14,26 +14,26 @@ using generator::Rectangle;
 using zephyr::utils::Stopwatch;
 using zephyr::utils::threads;
 
-double left_x(const EuCell& cell) {
+double left_x(const Cell& cell) {
     return 0.0;
 }
 
-double right_x(const EuCell& cell) {
+double right_x(const Cell& cell) {
   	double y = cell.y();
     return std::sin(5) * std::cos(M_PI * std::pow(y, 2) / 2);
 }
 
-double left_y(const EuCell& cell) {
+double left_y(const Cell& cell) {
   	double x = cell.x();
     return std::sin(5 * x);
 }
 
-double right_y(const EuCell& cell) {
+double right_y(const Cell& cell) {
     double x = cell.x();
   	return -std::sin(5 * x);
 }
 
-double func(const EuCell& cell) {
+double func(const Cell& cell) {
   	double x = cell.x();
     double y = cell.y();
     return std::sin(5 * x) * (
@@ -42,7 +42,7 @@ double func(const EuCell& cell) {
     );
 }
 
-operator_t OpL = [](const EuCell& cell, Storable<double> u) {
+operator_t OpL = [](const Cell& cell, Storable<double> u) {
 	double res = 0.0;
     for (auto face: cell.faces()) {
     	if (face.is_boundary()) {
@@ -60,7 +60,7 @@ operator_t OpL = [](const EuCell& cell, Storable<double> u) {
     return res;
 };
 
-rhs_t RHS = [](const EuCell& cell) {
+rhs_t RHS = [](const Cell& cell) {
     double res = func(cell);
     for (auto face: cell.faces()) {
     	if (face.is_boundary()) {
@@ -81,7 +81,7 @@ rhs_t RHS = [](const EuCell& cell) {
     return res;
 };
 
-double aim_func(const EuCell& cell) {
+double aim_func(const Cell& cell) {
   	double x = cell.x(), y = cell.y();
     return std::sin(5 * x) * std::cos(M_PI * std::pow(y, 2) / 2);
 }
@@ -95,7 +95,7 @@ int main() {
     gen.set_nx(200);
     gen.set_boundaries({.left=Boundary::WALL, .right=Boundary::WALL,
                         .bottom=Boundary::WALL, .top=Boundary::WALL});
-    EuMesh mesh(gen);
+    Mesh mesh(gen);
 
     //Переменные для хранения на сетке
     Storable<double> u_cur = mesh.add<double>("u_cur");
@@ -106,13 +106,13 @@ int main() {
     PvdFile pvd("poisson", "output");
 
 	//Переменные для хранения на файле
-	pvd.variables.append("u_approx", u_cur);
-	pvd.variables.append("u_orig", u_orig);
-	pvd.variables.append("u_diff", u_diff);
+	pvd.variables.add_cell_data("u_approx", u_cur);
+	pvd.variables.add_cell_data("u_orig", u_orig);
+	pvd.variables.add_cell_data("u_diff", u_diff);
 
 	//Точное значение
 	mesh.for_each(
-		[&](EuCell cell) {
+		[&](Cell cell) {
 			cell[u_orig] = aim_func(cell);
 			cell[u_cur] = 0.0;
 			cell[u_diff] = std::abs(cell[u_orig] - cell[u_cur]);
@@ -123,13 +123,13 @@ int main() {
 	Stopwatch elapsed;
 
 	//Гиперпарметры
-	options_t opts;
-	opts.max_iters = 3000;
-	opts.atol = 1e-16;
-	opts.rtol = 1e-16;
-	// opts.callback = callback;
-	// opts.callback_period = 10;
-	opts.use_initial = true;
+	options_t opts{
+		.max_iters = 3000,
+		.atol = 1.0e-16,
+		.rtol = 1.0e-16,
+		.use_initial = true
+	};
+
 	opts.r_cur = mesh.add<double>("r_cur");
 	opts.p_cur = mesh.add<double>("p_cur");
 	opts.lp_cur = mesh.add<double>("lp_cur");
@@ -143,7 +143,7 @@ int main() {
     elapsed.resume();
     bicgstab(mesh, u_cur, OpL, RHS, opts);
 	mesh.for_each(
-		[&](EuCell cell) {
+		[&](Cell cell) {
 			cell[u_diff] = std::abs(cell[u_orig] - cell[u_cur]);
 		}
 	);

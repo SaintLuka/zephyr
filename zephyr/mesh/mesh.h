@@ -146,6 +146,16 @@ public:
         return std::tuple{add<T>(std::string(std::forward<Names>(names)))...};
     }
 
+    /// @brief Удалить последнее (!) поле данных ячеек
+    template <typename T>
+    void pop(Storable<T> type) {
+        return pop_cell_data<T>(type);
+    }
+
+    /// @brief Удалить последнее (!) поле данных ячеек
+    template <typename T>
+    void pop_cell_data(Storable<T> type);
+
     /// @brief Поменять местами два массива данных
     template <typename T>
     void swap(Storable<T> var1, Storable<T> var2);
@@ -486,6 +496,14 @@ Storable<T> Mesh::add_cell_data(const std::string& name, int count) {
     }
 #endif
     return res1;
+}
+
+template <typename T>
+void Mesh::pop_cell_data(Storable<T> type) {
+    local_cells_.data.pop(type);
+#ifdef ZEPHYR_MPI
+    tourists_.pop_cell_data(type);
+#endif
 }
 
 template <typename T>

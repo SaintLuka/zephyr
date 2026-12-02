@@ -1,6 +1,6 @@
 #include <cmath>
 #include <zephyr/geom/generator/rectangle.h>
-#include <zephyr/mesh/euler/eu_mesh.h>
+#include <zephyr/mesh/mesh.h>
 #include <zephyr/io/pvd_file.h>
 #include <zephyr/utils/threads.h>
 #include <zephyr/utils/stopwatch.h>
@@ -30,22 +30,22 @@ double front_const = std::pow(q / (2 * M_PI * std::beta(1.5, 1 + 1 / sigma))
 double u_const = std::pow(sigma * front_const * front_const / (2 * (sigma + 2)), 1 / sigma);
 double eps = 1e-4, omega = 0.3, front_eps = 1e-3;
 
-double axial_volume(const EuCell& cell) {
+double axial_volume(const Cell& cell) {
 	return cell.volume() * 2 * M_PI * cell.y();
 }
 
-double axial_area(const EuFace& face) {
+double axial_area(const Face& face) {
 	return face.area() * 2 * M_PI * face.y();
 }
 
-double get_lambda(const EuCell& cell, const EuFace& face, Storable<double> u) {
+double get_lambda(const Cell& cell, const Face& face, Storable<double> u) {
 	double coef = (face.center() - cell.center()).norm() / (face.neib_center() - cell.center()).norm();
 	double lam_i = std::pow(cell[u] + 1e-6, sigma);
 	double lam_j = std::pow(face.neib(u) + 1e-6, sigma);
 	return (1 - coef) * lam_i + coef * lam_j;
 }
 
-double init_cond(const EuCell& cell) {
+double init_cond(const Cell& cell) {
 	double radial = std::hypot(cell.x(), cell.y());
 	double cur_front = front_const * std::pow(t_cur, 1 / (2 + 3 * sigma));
 	bool before_front = radial < cur_front;
@@ -53,16 +53,16 @@ double init_cond(const EuCell& cell) {
 						  * std::pow(1 - std::pow(radial / cur_front, 2), 1 / sigma) : 0.0;
 }
 
-double func(const EuCell& cell) {
+double func(const Cell& cell) {
 	return 0.0;
 }
 
-operator_t OpP = [](const EuCell& cell, Storable<double> u) {
+operator_t OpP = [](const Cell& cell, Storable<double> u) {
 	double res = cell[u];
 	return res;
 };
 
-operator_t OpL1 = [](const EuCell& cell, Storable<double> u) {
+operator_t OpL1 = [](const Cell& cell, Storable<double> u) {
 	double res = 0.0;
     for (auto face: cell.faces()) {
     	if (!face.is_boundary())  {
@@ -76,7 +76,7 @@ operator_t OpL1 = [](const EuCell& cell, Storable<double> u) {
     return res;
 };
 
-operator_t OpL2 = [](const EuCell& cell, Storable<double> u) {
+operator_t OpL2 = [](const Cell& cell, Storable<double> u) {
 	double res = 0.0;
 	for (auto face: cell.faces()) {
 		if (!face.is_boundary())  {
@@ -90,18 +90,18 @@ operator_t OpL2 = [](const EuCell& cell, Storable<double> u) {
 	return res;
 };
 
-operator_t OpA = [](const EuCell& cell, Storable<double> u) {
+operator_t OpA = [](const Cell& cell, Storable<double> u) {
 	return OpP(cell, u) + tau * nu * OpL1(cell, u);
 };
 
-rhs_t RHS = [](const EuCell& cell) {
+rhs_t RHS = [](const Cell& cell) {
     double res = func(cell);
 	res *= tau;
 	res += OpP(cell, u_cur) - tau * (1 - nu) * OpL2(cell, u_cur);
     return res;
 };
 
-double aim_func(const EuCell& cell) {
+double aim_func(const Cell& cell) {
 	double radial = std::hypot(cell.x(), cell.y());
 	double cur_front = front_const * std::pow(t_cur, 1 / (2 + 3 * sigma));
 	bool before_front = radial < cur_front;
@@ -109,9 +109,9 @@ double aim_func(const EuCell& cell) {
 						  * std::pow(1 - std::pow(radial / cur_front, 2), 1 / sigma) : 0.0;
 }
 
-void callback(EuMesh& mesh, Storable<double> u, int iter_num, double r_err) {
+void callback(Mesh& mesh, Storable<double> u, int iter_num, double r_err) {
 	// static std::ofstream log("iterations.log");
-	// double norm_r = mesh.sum([&](EuCell cell) {
+	// double norm_r = mesh.sum([&](Cell cell) {
 	// 	double tmp = RHS(cell, u) - OpL(cell, u);
 	// 	return tmp * tmp;
 	// }, 0.0);
@@ -128,7 +128,7 @@ int main() {
     gen.set_boundaries({.left=Boundary::WALL, .right=Boundary::WALL,
                         .bottom=Boundary::WALL, .top=Boundary::WALL});
 	gen.set_axial(true);
-    EuMesh mesh(gen);
+    Mesh mesh(gen);
 
     //Переменные для хранения на сетке
     Storable<double> u_next = mesh.add<double>("u_next");
@@ -141,13 +141,13 @@ int main() {
     PvdFile pvd("poisson", "output");
 
     //Переменные для хранения на файле
-    pvd.variables.append("u_approx", u_cur);
-    pvd.variables.append("u_orig", u_orig);
-	pvd.variables.append("u_diff", u_diff);
+    pvd.variables.add_cell_data("u_approx", u_cur);
+    pvd.variables.add_cell_data("u_orig", u_orig);
+	pvd.variables.add_cell_data("u_diff", u_diff);
 
     //Точное значение
     mesh.for_each(
-        [&](EuCell cell) {
+        [&](Cell cell) {
 			cell[u_orig] = aim_func(cell);
         	cell[u_next] = init_cond(cell);
         	cell[u_diff] = std::abs(cell[u_orig] - cell[u_next]);
@@ -183,7 +183,7 @@ int main() {
 		num = 1.0; denom = 1.0;
 
 		if (i % 1 == 0) {
-			double err = mesh.sum([&](EuCell cell) {
+			double err = mesh.sum([&](Cell cell) {
 				return std::pow(cell[u_orig] - cell[u_cur], 2);
 			}, 0.0);
 			std::cout << "Current time: \t" << t_cur << "\tError: \t" << std::sqrt(err) / mesh_size << std::endl;
@@ -193,7 +193,7 @@ int main() {
 
 		while (num / denom > eps) {
 			bicgstab(mesh, u_next, OpA, RHS, opts);
-			Eigen::Vector2d tmp = mesh.sum([&](EuCell cell) {
+			Eigen::Vector2d tmp = mesh.sum([&](Cell cell) {
 				cell[u_orig] = aim_func(cell);
 				cell[u_next] = omega * cell[u_next] + (1 - omega) * cell[u_tmp];
 				double res_diff = std::pow(cell[u_next] - cell[u_tmp], 2);
@@ -204,12 +204,12 @@ int main() {
 			num = std::sqrt(tmp[0]);
 			denom = std::sqrt(tmp[1]);
 		}
-		mesh.for_each([&](EuCell& cell) {
+		mesh.for_each([&](Cell& cell) {
 			cell[u_cur] = cell[u_next];
 		});
 	}
 
-	double energy = mesh.sum([&](EuCell cell) {
+	double energy = mesh.sum([&](Cell cell) {
 		return cell[u_cur] * cell.volume(true) * 2 * M_PI;
 	}, 0.0);
 	std::cout << "Energy: " << energy << std::endl;

@@ -198,6 +198,10 @@ public:
         return std::tuple{add<T>(std::string(std::forward<Names>(names)))...};
     }
 
+    /// @brief Удалить последнее (!) поле данных
+    template <typename T>
+    void pop(Storable<T> type);
+
     /// @brief Содержит поле с именем name?
     bool contain(const std::string &name) const {
         for (const auto& ex_name: m_names) {
@@ -374,6 +378,20 @@ Storable<T> Storage::add(const std::string &name, int count) {
     m_data.emplace_back(Buffer::make<T>(count, m_size));
     m_names.emplace_back(name);
     return var;
+}
+
+template<typename T>
+void Storage::pop(Storable<T> type) {
+    if (m_data.empty()) return;
+    if (type.index != m_data.size() - 1) {
+        throw std::runtime_error("Storage::pop error: not the last field");
+    }
+    auto idx = type.index;
+    if (m_data[idx].type_sizeof() != sizeof(T)) {
+        throw std::runtime_error("Storage::pop error: sizeof mismatch");
+    }
+    m_data.pop_back();
+    m_names.pop_back();
 }
 
 template<typename T>

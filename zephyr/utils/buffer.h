@@ -163,6 +163,9 @@ public:
     /// @brief Размер элемента буфера в байтах
     size_t element_size() const noexcept { return m_element_size; }
 
+    /// @brief Размер хранимого типа данных
+    size_t type_sizeof() const noexcept { return m_element_size / m_count; }
+
     /// @brief Размер всего буфера в байтах
     size_t byte_size() const noexcept { return m_data.size(); }
 
