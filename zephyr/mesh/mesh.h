@@ -96,6 +96,18 @@ public:
 
     /// @{ @name Массивы данных
 
+    /// @brief Сетка хранит тип T с именем name?
+    template <typename T>
+    bool contain_field(const std::string& name) const {
+        return local_cells_.data.contain<T>(name);
+    }
+
+    /// @brief Извлечь поле с именем name для типа T
+    template <typename T>
+    Storable<T> find_field(const std::string& name) const {
+        return local_cells_.data.find<T>(name);
+    }
+
     /// @brief Добавить данные к ячейкам сетки
     /// @param name Имя массива данных
     template <typename T>
