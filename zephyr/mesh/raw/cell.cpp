@@ -4,6 +4,8 @@
 
 namespace zephyr::mesh {
 
+using geom::Boundary;
+
 Face_Iter::Face_Iter(
         RawCells *cells, index_t face_idx, index_t face_end,
         RawCells *ghosts, Direction dir)
@@ -139,7 +141,7 @@ Cell Cell::neib(index_t i, index_t j, index_t k) const {
 bool Cell::local_neibs() const {
     for (index_t iface: cells_->faces.range(index_)) {
         auto flag = cells_->faces.boundary[iface];
-        if (flag == geom::Boundary::INNER || flag == geom::Boundary::PERIODIC) {
+        if (flag == Boundary::INNER || flag == Boundary::PERIODIC) {
             if (cells_->faces.adjacent.is_ghost(iface)) {
                 return false;
             }
@@ -161,8 +163,7 @@ bool good_local_neibs(const Cell& cell, Side<dim> side, int lvl) {
 }
 
 bool Cell::extended_stencil() const {
-    return false;
-    int lvl = cells_->level[index_];
+    int lvl = level();
 
     if (dim() < 3) {
         if (!good_local_neibs(*this, Side2D::L, lvl)) return false;

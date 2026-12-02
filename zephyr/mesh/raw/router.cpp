@@ -164,7 +164,7 @@ void Router::print_partial(std::ostream& os) const {
 }
 
 void Router::print_complete(std::ostream& os) const {
-    int n = 7;
+    int n = 8;
     os << "from \\ to |";
     for (int i = 0; i < size_; ++i) {
         os << std::setw(n) << i << " |";

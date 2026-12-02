@@ -231,6 +231,7 @@ bool is_corner_node(role_t role) {
 template<int dim>
 void update_incident(const RawCells& cells, RawNodes& nodes,
     const Statistics& count, const std::vector<index_t>& split_indices) {
+#if 0
 
     constexpr int inc_count = RawIncident::max_incident_amr(dim);
 
@@ -468,6 +469,7 @@ void update_incident(const RawCells& cells, RawNodes& nodes,
             throw std::runtime_error("Not implemented");
         }
     }
+#endif
 }
 
 } // namespace zephyr::mesh::amr
