@@ -1,8 +1,8 @@
 #include <iostream>
 #include <zephyr/utils/threads.h>
-#include <zephyr/math/sle/iter_methods.h>
+#include <zephyr/math/sle/iterative.h>
 
-namespace zephyr::math::iter_methods {
+namespace zephyr::math::iterative {
 
 using zephyr::utils::threads;
 
@@ -268,4 +268,4 @@ void bicgstab(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs
 	}
 }
 
-} // namespace zephyr::math::iter_methods
+} // namespace zephyr::math::iterative
