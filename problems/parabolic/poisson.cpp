@@ -130,15 +130,6 @@ int main() {
 		.use_initial = true
 	};
 
-	opts.r_cur = mesh.add<double>("r_cur");
-	opts.p_cur = mesh.add<double>("p_cur");
-	opts.lp_cur = mesh.add<double>("lp_cur");
-	opts.lp_prev = mesh.add<double>("lp_prev");
-	opts.llp_prev = mesh.add<double>("llp_prev");
-	opts.s_cur = mesh.add<double>("s_cur");
-	opts.ls_cur = mesh.add<double>("ls_cur");
-	opts.r0 = mesh.add<double>("r0");
-
     //Решатель
     elapsed.resume();
     bicgstab(mesh, u_cur, OpL, RHS, opts);
@@ -153,5 +144,9 @@ int main() {
               << " ( " << elapsed.milliseconds() << " ms)" << std::endl;
 
     pvd.save(mesh, 1);
+
+	mesh.pop(u_diff);
+	mesh.pop(u_orig);
+	mesh.pop(u_cur);
     return 0;
 }

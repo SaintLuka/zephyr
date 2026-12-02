@@ -28,7 +28,7 @@ Storable<double> u_tmp, u_cur;
 double eps = 1e-4, omega = 0.3, front_eps = 1e-3;
 
 double get_lambda(const Cell& cell, const Face& face, Storable<double> u) {
-	double coef = (face.center() - cell.center()).norm() / (face.neib_center() - cell.center()).norm();
+	double coef = (face.center() - cell.center()).norm() / ((face.neib_center() - face.center()).norm() + (cell.center() - face.center()).norm());
 	double lam_i = std::pow(cell[u] + 1e-6, sigma);
 	double lam_j = std::pow(face.neib(u) + 1e-6, sigma);
 	return (1 - coef) * lam_i + coef * lam_j;
@@ -153,14 +153,6 @@ int main() {
 	// opts.callback = callback;
 	// opts.callback_period = 10;
 	opts.use_initial = true;
-	opts.r_cur = mesh.add<double>("r_cur");
-	opts.p_cur = mesh.add<double>("p_cur");
-	opts.lp_cur = mesh.add<double>("lp_cur");
-	opts.lp_prev = mesh.add<double>("lp_prev");
-	opts.llp_prev = mesh.add<double>("llp_prev");
-	opts.s_cur = mesh.add<double>("s_cur");
-	opts.ls_cur = mesh.add<double>("ls_cur");
-	opts.r0 = mesh.add<double>("r0");
 
 	double num = 1.0, denom = 1.0;
     //Решатель
@@ -201,5 +193,11 @@ int main() {
 
     std::cout << "Elapsed time: " << elapsed.extended_time()
               << " ( " << elapsed.milliseconds() << " ms)" << std::endl;
+
+	mesh.pop(u_diff);
+	mesh.pop(u_orig);
+	mesh.pop(u_cur);
+	mesh.pop(u_tmp);
+	mesh.pop(u_next);
     return 0;
 }

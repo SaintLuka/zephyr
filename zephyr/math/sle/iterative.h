@@ -23,8 +23,8 @@ struct options_t {
     double rtol = 0.0;                                                 // Относительная точность, при которой завершается работа алгоритма
     unsigned callback_period = 1000;                                   // Частота вызова функции логирования
     bool use_initial = false;                                          // Использовать начальное приближение?
-    std::function<void(Mesh&, Storable<double>, int, double)> callback = nullptr; // Фунция для логирования (int - к-во итераций, double - ошибка)
-    Storable<double> r_cur, p_cur, lp_cur, lr_cur, lr_prev, lp_prev, llp_prev, s_cur, ls_cur, r0;
+    std::function<void(Mesh&, Storable<double>, int, double)> callback = nullptr; // Функция для логирования (int - к-во итераций, double - ошибка)
+    bool keep_cache = false;                                           // Удалять временные переменные на сетке?
 };
 
 /// Метод скорейшего спуска (Steepest Descent)

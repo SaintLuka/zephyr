@@ -15,9 +15,10 @@ void sd(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS,
 	}
 
     //Переменные для хранения на сетке
-    Storable<double> r_cur = opts.r_cur;
-    Storable<double> lr_cur = opts.lr_cur;
-    Storable<double> lr_prev = opts.lr_prev;
+	Storable<double> r_cur, lr_cur, lr_prev;
+	r_cur = !mesh.contain_field<double>("r_cur") ? mesh.add<double>("r_cur") : mesh.find_field<double>("r_cur");
+	lr_cur = !mesh.contain_field<double>("lr_cur") ? mesh.add<double>("lr_cur") : mesh.find_field<double>("lr_cur");
+	lr_prev = !mesh.contain_field<double>("lr_prev") ? mesh.add<double>("lr_prev") : mesh.find_field<double>("lr_prev");
 
     //Инициализация правой части
     double norm_rhs = std::sqrt(mesh.sum([&](Cell cell) {
@@ -84,6 +85,13 @@ void sd(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS,
 		}
 		counter++;
     }
+
+	// Удаление переменных на сетке, если нужно
+	if (!opts.keep_cache) {
+		mesh.pop(lr_prev);
+		mesh.pop(lr_cur);
+		mesh.pop(r_cur);
+	}
 }
 
 void cg(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS, const options_t& opts) {
@@ -95,9 +103,10 @@ void cg(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS,
 	}
 
     //Переменные для хранения на сетке
-    Storable<double> r_cur = opts.r_cur;
-    Storable<double> p_cur = opts.p_cur;
-    Storable<double> lp_cur = opts.lp_cur;
+	Storable<double> r_cur, p_cur, lp_cur;
+	r_cur = !mesh.contain_field<double>("r_cur") ? mesh.add<double>("r_cur") : mesh.find_field<double>("r_cur");
+	p_cur = !mesh.contain_field<double>("p_cur") ? mesh.add<double>("p_cur") : mesh.find_field<double>("p_cur");
+	lp_cur = !mesh.contain_field<double>("lp_cur") ? mesh.add<double>("lp_cur") : mesh.find_field<double>("lp_cur");
 
     // Инициализация начальных значений для r_cur и p_cur
     double norm_rhs = std::sqrt(mesh.sum([&](Cell cell) {
@@ -167,6 +176,13 @@ void cg(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS,
     	}
     	counter++;
     }
+
+	// Удаление переменных на сетке, если нужно
+	if (!opts.keep_cache) {
+		mesh.pop(lp_cur);
+		mesh.pop(p_cur);
+		mesh.pop(r_cur);
+	}
 }
 
 void bicgstab(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS, const options_t& opts) {
@@ -178,14 +194,16 @@ void bicgstab(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t
 	}
 
 	//Переменные для хранения на сетке
-	Storable<double> r_cur = opts.r_cur;
-	Storable<double> p_cur = opts.p_cur;
-	Storable<double> lp_cur = opts.lp_cur;
-	Storable<double> lp_prev = opts.lp_prev;
-	Storable<double> llp_prev = opts.llp_prev;
-	Storable<double> s_cur = opts.s_cur;
-	Storable<double> ls_cur = opts.ls_cur;
-	Storable<double> r0 = opts.r0;
+	Storable<double> r_cur, p_cur, lp_cur, lp_prev, llp_prev, s_cur, ls_cur, r0;
+	r_cur = !mesh.contain_field<double>("r_cur") ? mesh.add<double>("r_cur") : mesh.find_field<double>("r_cur");
+	p_cur = !mesh.contain_field<double>("p_cur") ? mesh.add<double>("p_cur") : mesh.find_field<double>("p_cur");
+	lp_cur = !mesh.contain_field<double>("lp_cur") ? mesh.add<double>("lp_cur") : mesh.find_field<double>("lp_cur");
+	lp_prev = !mesh.contain_field<double>("lp_prev") ? mesh.add<double>("lp_prev") : mesh.find_field<double>("lp_prev");
+	llp_prev = !mesh.contain_field<double>("llp_prev") ? mesh.add<double>("llp_prev") : mesh.find_field<double>("llp_prev");
+	s_cur = !mesh.contain_field<double>("s_cur") ? mesh.add<double>("s_cur") : mesh.find_field<double>("s_cur");
+	ls_cur = !mesh.contain_field<double>("ls_cur") ? mesh.add<double>("ls_cur") : mesh.find_field<double>("ls_cur");
+	r0 = !mesh.contain_field<double>("r0") ? mesh.add<double>("r0") : mesh.find_field<double>("r0");
+
 
 	// Инициализация начальных значений для r_cur и p_cur
 	double norm_rhs = mesh.sum([&](Cell cell) {
@@ -265,6 +283,18 @@ void bicgstab(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t
 			opts.callback(mesh, u, counter, norm_r / norm_rhs);
 		}
 		counter++;
+	}
+
+	// Удаление переменных на сетке, если нужно
+	if (!opts.keep_cache) {
+		mesh.pop(r0);
+		mesh.pop(ls_cur);
+		mesh.pop(s_cur);
+		mesh.pop(llp_prev);
+		mesh.pop(lp_prev);
+		mesh.pop(lp_cur);
+		mesh.pop(p_cur);
+		mesh.pop(r_cur);
 	}
 }
 
