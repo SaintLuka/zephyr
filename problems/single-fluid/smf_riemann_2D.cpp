@@ -39,7 +39,6 @@ int main(int argc, char** argv) {
     pvd.options.unique_nodes = true;
 
     Stopwatch elapsed(true);
-    // case 5, 13, 14, 15 не захватывает ни в какую небольшие волны
     for (int test_case = 1; test_case <= 19; ++test_case) {
         // Тестовая задача
         Riemann2D test(test_case);

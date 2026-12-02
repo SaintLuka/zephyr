@@ -61,5 +61,5 @@ $E = e + \frac{1}{2}\mathbf{v}^2$ — удельная полная энерги
    выставляются флаги адаптации (`SPLIT`, `COARSE`, `NONE`), затем выполняется адаптация сетки.
 
 
-[^Rodionov]: *A.V. Rodionov.* Methods of increasing the accuracy in Godunov’s scheme. 
-            USSR Comput. Math. Math. Phys. 27 (6), 164–169 (1987).
+[^Rodionov]: *A.V. Rodionov.* Methods of increasing the accuracy in Godunov’s scheme //
+            USSR Comput. Math. Math. Phys. **27**(6), 164–169 (1987).

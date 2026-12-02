@@ -270,7 +270,7 @@ $$
 [^PnY]: *B.J. Parker, D.L. Youngs* Two and three dimensional Eulerian simulation of fluid flow with material interfaces. 
             Atomic Weapons Establishment (1992).
 [^ELVIRA1]: *Jr J.E. Pilliod, E.G. Puckett.* Second-order accurate volume-of-fluid algorithms for tracking material interfaces. 
-            J. Comput. Phys. **199**(2), 465--502 (2004).
+            J. Comput. Phys. **199**(2), 465–502 (2004).
 [^ELVIRA2]:*R. Scardovelli, S. Zaleski.* Interface reconstruction with least-square fit and split Eulerian—Lagrangian advection.
             [DOI: https://doi.org/10.1002/fld.431](https://doi.org/10.1002/fld.431)
 [^ELVIRA3]:*A. Cervone, S. Manservisi, and R. Scardovelli.* An optimal constrained approach for divergence-free velocity interpolation and multilevel VOF method. 
