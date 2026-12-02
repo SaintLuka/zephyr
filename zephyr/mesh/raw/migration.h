@@ -19,6 +19,9 @@ public:
     /// @brief Привести буферы к актуальным размерам
     void shrink_to_fit();
 
+    /// @brief Размер буфера ячеек на отправку
+    index_t cells_capacity() const;
+
     /// @brief Основная функция перераспределения ячеек
     /// @param tourism Актуальные слои для пересылок
     /// @param cells Локальные ячейки

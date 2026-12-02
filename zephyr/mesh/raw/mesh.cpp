@@ -492,12 +492,36 @@ void Mesh::refine_full(int level) {
         return;
     }
 
+    int cpc = CpC(local_cells_.dim());
+    int pow = 1;
+    for (int i = 0; i < level - 1; ++i) {
+        pow *= cpc;
+    }
+
+    index_t cells_to_reserve = local_cells_.n_cells() * pow * (cpc + 1) + 100;
+
+    local_cells_.reserve_amr(cells_to_reserve);
+
     for (int i = 0; i < level; ++i) {
-        for_each([level](Cell &cell) {
+        for_each([level](const Cell &cell) {
             cell.set_flag(cell.level() < level ? 1 : 0);
         });
         refine();
     }
+    shrink();
+}
+
+void Mesh::shrink() {
+    int cpc = CpC(local_cells_.dim());
+    if (local_cells_.rank.capacity() > (cpc + 1) * local_cells_.rank.size()) {
+        local_cells_.shrink_to_fit();
+    }
+#ifdef ZEPHYR_MPI
+    tourists_.shrink_to_fit();
+    if (migrants_.cells_capacity() > 2 * local_cells_.n_cells()) {
+        migrants_.shrink_to_fit();
+    }
+#endif
 }
 
 void Mesh::check_reference(bool fix) {

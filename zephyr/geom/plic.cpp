@@ -1,4 +1,4 @@
-#include <zephyr/mesh/euler/eu_prim.h>
+#include <zephyr/mesh/cell.h>
 #include <zephyr/geom/primitives/polygon.h>
 #include <zephyr/geom/primitives/polyhedron.h>
 #include <zephyr/geom/sections.h>
@@ -9,13 +9,13 @@ namespace zephyr::geom {
 
 using mesh::Cell;
 
-Plic::plane_t Plic::plane(Cell& cell, int idx) const {
-    return m_find_plane(cell, idx);
+Plic::plane_t Plic::plane(Cell& cell, int idx, bool norm) const {
+    return m_find_plane(cell, idx, norm);
 }
 
 
 Plic::Plic() {
-    m_find_plane = [](const Cell& cell, int idx) ->plane_t {
+    m_find_plane = [](const Cell& cell, int idx, bool norm) ->plane_t {
         return {0.0, Vector3d::Zero()};
     };
 }
@@ -320,16 +320,20 @@ Plic::Plic(int dim, bool cartesian, Type type, const get_fraction_t& get_vf) {
     if (type == GRAD) {
         if (!cartesian) {
             if (dim == 2) {
-                m_find_plane = [get_vf](const Cell& cell, int idx) -> plane_t {
-                    Vector3d n = grad_normal(cell, idx, get_vf);
+                m_find_plane = [get_vf](const Cell& cell, int idx, bool norm) -> plane_t {
+
+                    Vector3d grad = grad_normal(cell, idx, get_vf);
+                    Vector3d n = grad.normalized();
                     double p = polygon_section(cell, idx, n, get_vf);
                     return {p, norm ? n: grad};
 
                 };
             }
             else if (dim == 3) {
-                m_find_plane = [get_vf](const Cell& cell, int idx) -> plane_t {
-                    Vector3d n = grad_normal(cell, idx, get_vf);
+                m_find_plane = [get_vf](const Cell& cell, int idx,bool norm) -> plane_t {
+
+                    Vector3d grad = grad_normal(cell, idx, get_vf);
+                    Vector3d n = grad.normalized();
                     double p = polyhedron_section(cell, idx, n, get_vf);
                     return {p, norm ? n: grad};
 
@@ -341,16 +345,20 @@ Plic::Plic(int dim, bool cartesian, Type type, const get_fraction_t& get_vf) {
         }
         else {
             if (dim == 2) {
-                m_find_plane = [get_vf](const Cell& cell, int idx) -> plane_t {
-                    Vector3d n = grad_normal(cell, idx, get_vf);
+                m_find_plane = [get_vf](const Cell& cell, int idx,bool norm) -> plane_t {
+
+                    Vector3d grad = grad_normal(cell, idx, get_vf);
+                    Vector3d n = grad.normalized();
                     double p = quad_section(cell, idx, n, get_vf);
                     return {p, norm ? n: grad};
 
                 };
             }
             else if (dim == 3) {
-                m_find_plane = [get_vf](const Cell& cell, int idx) -> plane_t {
-                    Vector3d n = grad_normal(cell, idx, get_vf);
+                m_find_plane = [get_vf](const Cell& cell, int idx,bool norm) -> plane_t {
+
+                    Vector3d grad = grad_normal(cell, idx, get_vf);
+                    Vector3d n = grad.normalized();
                     double p = cube_section(cell, idx, n, get_vf);
                     return {p, norm ? n: grad};
 
@@ -364,7 +372,8 @@ Plic::Plic(int dim, bool cartesian, Type type, const get_fraction_t& get_vf) {
     else if (type == PnY) {
         if (cartesian) {
             if (dim == 2) {
-                m_find_plane = [get_vf](const Cell& cell, int idx) -> plane_t {
+                m_find_plane = [get_vf](const Cell& cell, int idx, bool norm) -> plane_t {
+
                     Stencil2D arr(cell, idx, get_vf);
                     Vector3d grad = arr.Youngs(cell.hx(), cell.hy());
                     Vector3d n = grad.normalized();
@@ -374,7 +383,8 @@ Plic::Plic(int dim, bool cartesian, Type type, const get_fraction_t& get_vf) {
                 };
             }
             else if (dim == 3) {
-                m_find_plane = [get_vf](const Cell& cell, int idx) -> plane_t {
+                m_find_plane = [get_vf](const Cell& cell, int idx, bool norm) -> plane_t {
+
                     Stencil3D arr(cell, idx, get_vf);
                     Vector3d grad = arr.Youngs(cell.hx(), cell.hy(), cell.hz());
                     Vector3d n = grad.normalized();
@@ -394,7 +404,8 @@ Plic::Plic(int dim, bool cartesian, Type type, const get_fraction_t& get_vf) {
     else if (type == ELVIRA) {
         if (cartesian) {
             if (dim == 2) {
-                m_find_plane = [get_vf](const Cell& cell, int idx) -> plane_t {
+                m_find_plane = [get_vf](const Cell& cell, int idx, bool norm) -> plane_t {
+
                     Stencil2D arr(cell, idx, get_vf);
                     Vector3d grad = arr.ELVIRA(cell.hx(), cell.hy());
                     Vector3d n = grad.normalized();
@@ -404,7 +415,8 @@ Plic::Plic(int dim, bool cartesian, Type type, const get_fraction_t& get_vf) {
                 };
             }
             else if (dim == 3) {
-                m_find_plane = [get_vf](const Cell& cell, int idx) -> plane_t {
+                m_find_plane = [get_vf](const Cell& cell, int idx, bool norm) -> plane_t {
+
                     Stencil3D arr(cell, idx, get_vf);
                     Vector3d grad = arr.ELVIRA(cell.hx(), cell.hy(), cell.hz());
                     Vector3d n = grad.normalized();
@@ -424,16 +436,20 @@ Plic::Plic(int dim, bool cartesian, Type type, const get_fraction_t& get_vf) {
     else if (type == CSIR) {
         if (cartesian) {
             if (dim == 2) {
-                m_find_plane = [get_vf](const Cell& cell, int idx) -> plane_t {
-                    Vector3d n = csir2_normal(cell, idx, get_vf);
+                m_find_plane = [get_vf](const Cell& cell, int idx, bool norm) -> plane_t {
+
+                    Vector3d grad = csir2_normal(cell, idx, get_vf);
+                    Vector3d n = grad.normalized();
                     double p = quad_section(cell, idx, n, get_vf);
                     return {p, norm ? n: grad};
 
                 };
             }
             else if (dim == 3) {
-                m_find_plane = [get_vf](const Cell& cell, int idx) -> plane_t {
-                    Vector3d n = csir3_normal(cell, idx, get_vf);
+                m_find_plane = [get_vf](const Cell& cell, int idx, bool norm) -> plane_t {
+
+                    Vector3d grad = csir3_normal(cell, idx, get_vf);
+                    Vector3d n = grad.normalized();
                     double p = cube_section(cell, idx, n, get_vf);
                     return {p, norm ? n: grad};
 
@@ -450,15 +466,19 @@ Plic::Plic(int dim, bool cartesian, Type type, const get_fraction_t& get_vf) {
     else if (type == CSIR_2D) {
         if (cartesian) {
             if (dim == 2) {
-                m_find_plane = [get_vf](const Cell& cell, int idx) -> plane_t {
-                    Vector3d n = csir2_normal(cell, idx, get_vf);
+                m_find_plane = [get_vf](const Cell& cell, int idx, bool norm) -> plane_t {
+                    Vector3d grad = csir2_normal(cell, idx, get_vf);
+                    Vector3d n = grad.normalized();
+
                     double p = quad_section(cell, idx, n, get_vf);
                     return {p, norm ? n: grad};
                 };
             }
             else if (dim == 3) {
-                m_find_plane = [get_vf](const Cell& cell, int idx) -> plane_t {
-                    Vector3d n = csir2_normal(cell, idx, get_vf);
+                m_find_plane = [get_vf](const Cell& cell, int idx, bool norm) -> plane_t {
+                    Vector3d grad = csir2_normal(cell, idx, get_vf);
+                    Vector3d n = grad.normalized();
+
                     double p = cube_section(cell, idx, n, get_vf);
                     return {p, norm ? n: grad};
                 };

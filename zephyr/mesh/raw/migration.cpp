@@ -32,6 +32,10 @@ void Migration::shrink_to_fit() {
     node_buffer_.shrink_to_fit();
 }
 
+index_t Migration::cells_capacity() const {
+    return cell_buffer_.rank.capacity();
+}
+
 void Migration::setup_node_ranks(RawNodes& nodes,
     const RawCells& locals, const RawCells& ghosts) {
 
