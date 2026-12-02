@@ -1,11 +1,12 @@
-/// @file Решение систем линейных уравнений (Ax = F) при помощи итерационных методов
+/// @file iterative.h
+/// Решение систем линейных уравнений (Ax = F) при помощи итерационных методов
 /// Во всех функциях решение записывается на сетку (mesh) по переменной "u"
 
 #pragma once
 
 #include <zephyr/mesh/euler/eu_mesh.h>
 
-namespace zephyr::math::iter_methods {
+namespace zephyr::math::iterative {
 
 using namespace zephyr::mesh;
 
@@ -35,4 +36,4 @@ void cg(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RH
 /// Стабилизированный метод бисопряженных градиентов (Biconjugate Gradient Stablized)
 void bicgstab(EuMesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS, const options_t& opts);
 
-} // namespace zephyr::math::iter_methods
+} // namespace zephyr::math::iterative

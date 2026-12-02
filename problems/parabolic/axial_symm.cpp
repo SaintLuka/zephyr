@@ -5,7 +5,7 @@
 #include <zephyr/utils/threads.h>
 #include <zephyr/utils/stopwatch.h>
 
-#include <zephyr/math/sle/iter_methods.h>
+#include <zephyr/math/sle/iterative.h>
 #include <zephyr/utils/pyplot.h>
 #include <zephyr/utils/numpy.h>
 
@@ -13,7 +13,7 @@ using namespace zephyr;
 using namespace zephyr::geom;
 using namespace zephyr::mesh;
 using namespace zephyr::io;
-using namespace zephyr::math::iter_methods;
+using namespace zephyr::math::iterative;
 using generator::Rectangle;
 using zephyr::utils::Stopwatch;
 using zephyr::utils::threads;
