@@ -19,9 +19,11 @@
     "@mdx-js/react": "^3.0.0",
     "clsx": "^2.0.0",
     "katex": "^0.16.25",
+    "lightbox-image-plugin": "^1.0.2",
     "prism-react-renderer": "^2.3.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-photo-view": "^1.2.7",
     "rehype-katex": "^7.0.1",
     "remark-math": "^6.0.0"
   },
