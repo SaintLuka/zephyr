@@ -166,8 +166,30 @@ public:
     /// @brief Использование памяти
     memory_t memory_usage() const;
 
-    /// @brief Добавить новое поле данных
-    /// @param name Имя поля данных должно быть уникальным
+    /// @brief Содержит поле с именем name?
+    bool contain(const std::string &name) const;
+
+    /// @brief Содержит и поддерживает тип?
+    template <typename T>
+    bool contain(const std::string &name) const;
+
+    /// @brief Найти поле с именем name для типа T.
+    /// Возвращает невалидный Storable<T>, если поле не найдено.
+    /// @throw runtime_error, если поле с таким именем найдено,
+    /// но оно не поддерживает тип T.
+    template <typename T>
+    Storable<T> find(const std::string &name) const;
+
+    /// @brief Извлечь поле с именем name для типа T.
+    /// Возвращает невалидный Storable<T>, если поле не найдено.
+    /// @throw runtime_error, если поле с таким именем найдено,
+    /// но оно не поддерживает тип T или не совпадает count.
+    template <typename T>
+    Storable<T> find(const std::string &name, int count) const;
+
+    /// @brief Добавить поле данных. Если поле данных с таким именем и типом
+    /// уже существует, то возвращается его ключ.
+    /// @param name Имя поля данных
     /// @code
     ///     Storable<int> a = s.add<int>("a");       // скалярный тип
     ///     Storable<int[4]> b = s.add<int[4]>("b"); // статический векторный тип
@@ -175,8 +197,9 @@ public:
     template <typename T>
     Storable<T> add(const std::string &name);
 
-    /// @brief Добавить новое векторное поле данных
-    /// @param name Имя поля данных должно быть уникальным
+    /// @brief Добавить векторное поле данных. Если поле данных с таким именем,
+    /// типом и числом компонент уже существует, то возвращается его ключ.
+    /// @param name Имя поля данных
     /// @param count Число компонент
     /// @code
     ///     Storable<int[]> a = s.add<int[]>("a", 4); // векторный тип
@@ -201,37 +224,6 @@ public:
     /// @brief Удалить последнее (!) поле данных
     template <typename T>
     void pop(Storable<T> type);
-
-    /// @brief Содержит поле с именем name?
-    bool contain(const std::string &name) const {
-        for (const auto& ex_name: m_names) {
-            if (ex_name == name) return true;
-        }
-        return false;
-    }
-
-    /// @brief Содержит и поддерживает тип?
-    template<typename T>
-    bool contain(const std::string &name) const {
-        for (int idx = 0; idx < m_data.size(); ++idx) {
-            if (m_names[idx] == name) {
-                return m_data[idx].support<T>();
-            }
-        }
-        return false;
-    }
-
-    /// @brief Извлечь поле с именем name для типа T
-    template<typename T>
-    Storable<T> find(const std::string &name) const {
-        for (int idx = 0; idx < m_data.size(); ++idx) {
-            if (m_names[idx] == name) {
-                if (m_data[idx].support<T>()) { return Storable<T>(idx); }
-                throw std::runtime_error("Storable \"" + name + "\" does not support type T");
-            }
-        }
-        throw std::runtime_error("Don't have a Storable named " + name);
-    }
 
     /// @brief Значение или span (предполагается единственный массив)
     template <typename T>
@@ -345,17 +337,65 @@ private:
 //                        Реализации шаблонных функций
 // ============================================================================
 
+inline bool Storage::contain(const std::string &name) const {
+    for (const auto& ex_name: m_names) {
+        if (ex_name == name) return true;
+    }
+    return false;
+}
+
+template <typename T>
+bool Storage::contain(const std::string &name) const {
+    for (int idx = 0; idx < m_data.size(); ++idx) {
+        if (m_names[idx] == name) {
+            return m_data[idx].support<T>();
+        }
+    }
+    return false;
+}
+
+template <typename T>
+Storable<T> Storage::find(const std::string &name) const {
+    static_assert(!std::is_array_v<T> || (std::is_array_v<T> && std::extent_v<T> > 0),
+        "Scalar type or fixed-size array (int[3] for example)");
+
+    for (int idx = 0; idx < m_data.size(); ++idx) {
+        if (m_names[idx] == name) {
+            if (m_data[idx].support<T>()) {
+                return Storable<T>{idx};
+            }
+            throw std::runtime_error("Already contain unsuitable field '" + name + "'");
+        }
+    }
+    return {};
+}
+
+template <typename T>
+Storable<T> Storage::find(const std::string &name, int count) const {
+    static_assert(std::is_array_v<T> && std::extent_v<T> == 0,
+        "Only dynamic size array (int[] for example)");
+
+    for (int idx = 0; idx < m_data.size(); ++idx) {
+        if (m_names[idx] == name) {
+            if (m_data[idx].support<T>() && m_data[idx].count() == count) {
+                return Storable<T>{idx, count};
+            }
+            throw std::runtime_error("Already contain unsuitable field '" + name + "'");
+        }
+    }
+    return {};
+}
+
 template<typename T>
 Storable<T> Storage::add(const std::string &name) {
     static_assert(!std::is_array_v<T> || (std::is_array_v<T> && std::extent_v<T> > 0),
         "Scalar type or fixed-size array (int[3] for example)");
 
     // Проверка на наличие массива данных с таким именем
-    if (contain(name)) {
-        throw std::runtime_error("Storable \"" + name + "\" already exists");
-    }
+    Storable<T> var = find<T>(name);
+    if (var) return var;
 
-    Storable<T> var{m_data.size()};
+    var = Storable<T>{m_data.size()};
     m_data.emplace_back(Buffer::make<T>(m_size));
     m_names.emplace_back(name);
     return var;
@@ -366,15 +406,15 @@ Storable<T> Storage::add(const std::string &name, int count) {
     static_assert(std::is_array_v<T> && std::extent_v<T> == 0,
         "Only dynamic size array (int[] for example)");
 
-    // Проверка на наличие массива данных с таким именем
-    if (contain(name)) {
-        throw std::runtime_error("Storable \"" + name + "\" already exists");
-    }
     if (count <= 0) {
         throw std::runtime_error("Storable \"" + name + "\" wrong count <= 0");
     }
 
-    Storable<T> var{m_data.size(), count};
+    // Проверка на наличие массива данных с таким именем
+    Storable<T> var = find<T>(name, count);
+    if (var) return var;
+
+    var = Storable<T>{m_data.size(), count};
     m_data.emplace_back(Buffer::make<T>(count, m_size));
     m_names.emplace_back(name);
     return var;

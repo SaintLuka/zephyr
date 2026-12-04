@@ -43,17 +43,17 @@ double func(const Cell& cell) {
 }
 
 operator_t OpL = [](const Cell& cell, Storable<double> u) {
+	Vector3d cell_c = cell.center();
+
 	double res = 0.0;
     for (auto face: cell.faces()) {
     	if (face.is_boundary()) {
-          	double coef = face.area() /
-                        (face.center() - cell.center()).norm() /
-                        cell.volume();
+    		Vector3d face_c = face.center();
+          	double coef = face.area() / (face_c - cell_c).norm();
     		res += cell[u] * coef;
     	} else {
-          	double coef = face.area() /
-                        (face.neib_center() - cell.center()).norm() /
-                        cell.volume();
+    		Vector3d neib_c = face.neib_center();
+          	double coef = face.area() / (neib_c - cell_c).norm();
     		res += (cell[u] - face.neib(u)) * coef;
     	}
     }
@@ -61,19 +61,23 @@ operator_t OpL = [](const Cell& cell, Storable<double> u) {
 };
 
 rhs_t RHS = [](const Cell& cell) {
-    double res = func(cell);
+	constexpr double eps = 1.0e-3;
+
+	Vector3d cell_c = cell.center();
+
+    double res = func(cell) * cell.volume();
     for (auto face: cell.faces()) {
     	if (face.is_boundary()) {
-          	double coef = face.area() /
-                        (face.center() - cell.center()).norm() /
-                        cell.volume();
-    		if (face.normal().x() < 0) {
+    		Vector3d face_c = face.center();
+    		Vector3d face_n = face.normal();
+          	double coef = face.area() / (face_c - cell_c).norm();
+    		if (face_n.x() < -eps) {
                	res += left_x(cell) * coef;
-            } else if (face.normal().x() > 0) {
+            } else if (face_n.x() > +eps) {
               	res += right_x(cell) * coef;
-            } else if (face.normal().y() < 0) {
+            } else if (face_n.y() < -eps) {
               	res += left_y(cell) * coef;
-            } else if (face.normal().y() > 0) {
+            } else if (face_n.y() > +eps) {
             	res += right_y(cell) * coef;
             }
     	}
@@ -81,56 +85,55 @@ rhs_t RHS = [](const Cell& cell) {
     return res;
 };
 
-double aim_func(const Cell& cell) {
+double exact_solution(const Cell& cell) {
   	double x = cell.x(), y = cell.y();
     return std::sin(5 * x) * std::cos(M_PI * std::pow(y, 2) / 2);
 }
 
 int main() {
-  	//Многопоточность
+  	// Многопоточность
 	threads::on();
 
-    //Создание сетки
-    Rectangle gen(0.0, 1.0, 0.0, sqrt(2), true);  // [x_min, x_max, y_min, y_max]
+    // Создание сетки
+    Rectangle gen(0.0, 1.0, 0.0, std::sqrt(2));  // [x_min, x_max, y_min, y_max]
     gen.set_nx(200);
     gen.set_boundaries({.left=Boundary::WALL, .right=Boundary::WALL,
                         .bottom=Boundary::WALL, .top=Boundary::WALL});
     Mesh mesh(gen);
 
-    //Переменные для хранения на сетке
+    // Переменные для хранения на сетке
     Storable<double> u_cur = mesh.add<double>("u_cur");
     Storable<double> u_orig = mesh.add<double>("u_orig");
 	Storable<double> u_diff = mesh.add<double>("u_diff");
 
-    //Файл для записи
+    // Файл для записи
     PvdFile pvd("poisson", "output");
 
-	//Переменные для хранения на файле
+	// Переменные для хранения на файле
 	pvd.variables.add_cell_data("u_approx", u_cur);
 	pvd.variables.add_cell_data("u_orig", u_orig);
 	pvd.variables.add_cell_data("u_diff", u_diff);
 
-	//Точное значение
+	// Точное значение
 	mesh.for_each(
 		[&](Cell cell) {
-			cell[u_orig] = aim_func(cell);
-			cell[u_cur] = 0.0;
+			cell[u_orig] = exact_solution(cell);
 			cell[u_diff] = std::abs(cell[u_orig] - cell[u_cur]);
 		}
 	);
 
-	//Замер скорости
+	// Замер скорости
 	Stopwatch elapsed;
 
-	//Гиперпарметры
+	// Гиперпарметры
 	options_t opts{
 		.max_iters = 3000,
 		.atol = 1.0e-16,
 		.rtol = 1.0e-16,
-		.use_initial = true
+		.use_initial = false
 	};
 
-    //Решатель
+    // Решатель
     elapsed.resume();
     bicgstab(mesh, u_cur, OpL, RHS, opts);
 	mesh.for_each(
@@ -138,15 +141,14 @@ int main() {
 			cell[u_diff] = std::abs(cell[u_orig] - cell[u_cur]);
 		}
 	);
-    elapsed.stop();
+	elapsed.stop();
+
+	double err = mesh.max([&](Cell cell) -> double { return cell[u_diff]; });
+	std::cout << "Max error: " << err << std::endl;
 
     std::cout << "Elapsed time: " << elapsed.extended_time()
               << " ( " << elapsed.milliseconds() << " ms)" << std::endl;
 
     pvd.save(mesh, 1);
-
-	mesh.pop(u_diff);
-	mesh.pop(u_orig);
-	mesh.pop(u_cur);
     return 0;
 }

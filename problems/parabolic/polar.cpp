@@ -6,7 +6,6 @@
 #include <zephyr/utils/stopwatch.h>
 
 #include <zephyr/math/sle/iterative.h>
-#include <zephyr/utils/pyplot.h>
 #include <zephyr/utils/numpy.h>
 
 using namespace zephyr;
@@ -18,82 +17,30 @@ using generator::Rectangle;
 using zephyr::utils::Stopwatch;
 using zephyr::utils::threads;
 
-double tau = 0.001, nu = 0.99;
-double t_cur = tau, t_end = 1.0e-2;
-int mesh_size = 100000;
-double L = 10.0, H = 10.0;
-double sigma = 1.0;
-double q = 10.0;
-Storable<double> u_tmp, u_cur;
-double eps = 1e-4, omega = 0.3, front_eps = 1e-3;
+constexpr double sigma = 1.0;
+
+double exact_solution(const Cell& cell, double t) {
+	double q = 10.0;
+
+	double x = cell.x(), y = cell.y();
+	double r = sqrt(x * x + y * y);
+	bool before_front = r < 2 / std::sqrt(sigma / (sigma + 1)) * std::pow(t, 0.5 / sigma);
+	return before_front ? (q / (4 * M_PI)) * std::pow(t, -1 / sigma) * std::pow(1 - sigma / (4 * (sigma + 1)) * r * r / std::pow(t, 1 / sigma), 1 / sigma) : 0.0;
+}
 
 double get_lambda(const Cell& cell, const Face& face, Storable<double> u) {
-	double coef = (face.center() - cell.center()).norm() / ((face.neib_center() - face.center()).norm() + (cell.center() - face.center()).norm());
+	Vector3d face_c = face.center();
+	Vector3d cell_c = cell.center();
+	Vector3d neib_c = face.neib_center();
+
+	double coef = (face_c - cell_c).norm() / ((neib_c - face_c).norm() + (cell_c - face_c).norm());
 	double lam_i = std::pow(cell[u] + 1e-6, sigma);
 	double lam_j = std::pow(face.neib(u) + 1e-6, sigma);
 	return (1 - coef) * lam_i + coef * lam_j;
 }
 
-double init_cond(const Cell& cell) {
-	double x = cell.x(), y = cell.y();
-	double r = sqrt(x * x + y * y);
-	bool before_front = r < 2 / std::sqrt(sigma / (sigma + 1)) * std::pow(t_cur, 0.5 / sigma);
-	return before_front ? (q / (4 * M_PI)) * std::pow(t_cur, -1 / sigma) * std::pow(1 - sigma / (4 * (sigma + 1)) * r * r / std::pow(t_cur, 1 / sigma), 1 / sigma) : 0.0;
-}
-
-double func(const Cell& cell) {
+double func(const Cell& cell, double t) {
 	return 0.0;
-}
-
-operator_t OpP = [](const Cell& cell, Storable<double> u) {
-	double res = cell[u];
-	return res;
-};
-
-operator_t OpL1 = [](const Cell& cell, Storable<double> u) {
-	double res = 0.0;
-    for (auto face: cell.faces()) {
-    	if (!face.is_boundary())  {
-          	double coef = face.area() /
-                        (face.neib_center() - cell.center()).norm() /
-                        cell.volume() * get_lambda(cell, face, u_tmp);
-    		double proj = face.normal().dot(face.neib_center() - cell.center()) / face.normal().norm() / (face.neib_center() - cell.center()).norm();
-    		res += (cell[u] - face.neib(u)) * coef * proj;
-    	}
-    }
-    return res;
-};
-
-operator_t OpL2 = [](const Cell& cell, Storable<double> u) {
-	double res = 0.0;
-	for (auto face: cell.faces()) {
-		if (!face.is_boundary())  {
-			double coef = face.area() /
-					  (face.neib_center() - cell.center()).norm() /
-					  cell.volume() * get_lambda(cell, face, u);
-			double proj = face.normal().dot(face.neib_center() - cell.center()) / face.normal().norm() / (face.neib_center() - cell.center()).norm();
-			res += (cell[u] - face.neib(u)) * coef * proj;
-		}
-	}
-	return res;
-};
-
-operator_t OpA = [](const Cell& cell, Storable<double> u) {
-	return OpP(cell, u) + tau * nu * OpL1(cell, u);
-};
-
-rhs_t RHS = [](const Cell& cell) {
-    double res = func(cell);
-	res *= tau;
-	res += OpP(cell, u_cur) - tau * (1 - nu) * OpL2(cell, u_cur);
-    return res;
-};
-
-double aim_func(const Cell& cell) {
-  	double x = cell.x(), y = cell.y();
-	double r = sqrt(x * x + y * y);
-	bool before_front = r < 2 / std::sqrt(sigma / (sigma + 1)) * std::pow(t_cur, 0.5 / sigma);
-    return before_front ? (q / (4 * M_PI)) * std::pow(t_cur, -1 / sigma) * std::pow(1 - sigma / (4 * (sigma + 1)) * r * r / std::pow(t_cur, 1 / sigma), 1 / sigma) : 0.0;
 }
 
 void callback(Mesh& mesh, Storable<double> u, int iter_num, double r_err) {
@@ -110,16 +57,17 @@ int main() {
 	threads::on();
 
     //Создание сетки
-    Rectangle gen(-L, L, -H, H, false);  // [x_min, x_max, y_min, y_max]
-    gen.set_size(mesh_size);
+	double L = 2.0, H = 2.0;
+    Rectangle gen(-L, L, -H, H);  // [x_min, x_max, y_min, y_max]
+    gen.set_nx(100);
     gen.set_boundaries({.left=Boundary::WALL, .right=Boundary::WALL,
                         .bottom=Boundary::WALL, .top=Boundary::WALL});
     Mesh mesh(gen);
 
     //Переменные для хранения на сетке
     Storable<double> u_next = mesh.add<double>("u_next");
-	u_tmp = mesh.add<double>("u_tmp");
-	u_cur = mesh.add<double>("u_cur");
+	Storable<double> u_temp = mesh.add<double>("u_temp");
+	Storable<double> u_curr = mesh.add<double>("u_curr");
     Storable<double> u_orig = mesh.add<double>("u_orig");
 	Storable<double> u_diff = mesh.add<double>("u_diff");
 
@@ -131,73 +79,105 @@ int main() {
     pvd.variables.add_cell_data("u_orig", u_orig);
 	pvd.variables.add_cell_data("u_diff", u_diff);
 
-    //Точное значение
-    mesh.for_each(
-        [&](Cell cell) {
-			cell[u_orig] = aim_func(cell);
-        	cell[u_next] = init_cond(cell);
-        	cell[u_diff] = std::abs(cell[u_orig] - cell[u_next]);
-        	cell[u_cur] = cell[u_next];
-			cell[u_tmp] = cell[u_next];
-        }
-    );
-
-    //Замер скорости
-    Stopwatch elapsed;
-
-    //Гиперпарметры
-    options_t opts;
-	opts.max_iters = 3000;
-	opts.atol = 1e-16;
-	opts.rtol = 1e-16;
-	// opts.callback = callback;
-	// opts.callback_period = 10;
-	opts.use_initial = true;
-
-	double num = 1.0, denom = 1.0;
-    //Решатель
-    elapsed.resume();
-	for (int i = 1; i <= int(t_end / tau); i++) {
-		num = 1.0; denom = 1.0;
-		if (i % 1 == 0) {
-			double err = mesh.sum([&](Cell cell) {
-				return std::pow(cell[u_orig] - cell[u_next], 2);
-			}, 0.0);
-			std::cout << "Current time: \t" << t_cur << "\tError: \t" << std::sqrt(err) / mesh_size << std::endl;
+	// Действие оператора L(u_coef) @ u.
+	auto OpL = [](const Cell& cell, Storable<double> u_coef, Storable<double> u) -> double {
+		Vector3d cell_c = cell.center();
+		double res = 0.0;
+		for (auto face: cell.faces()) {
+			if (!face.is_boundary())  {
+				Vector3d face_n = face.normal();
+				Vector3d neib_c = face.neib_center();
+				double coef = face.area() * get_lambda(cell, face, u_coef) / (neib_c - cell_c).norm();
+				double proj = face_n.dot(neib_c - cell_c) / (neib_c - cell_c).norm();
+				res += (cell[u] - face.neib(u)) * coef * proj;
+			}
 		}
-		pvd.save(mesh, t_cur);
-		t_cur += tau;
-		while (num / denom > eps) {
+		return res;
+	};
+
+	double t_curr = 0.05;
+	double t_end  = 0.20;
+
+	double tau = 0.001;
+	double nu = 0.6;
+
+	rhs_t RHS = [&](const Cell& cell) -> double {
+		double V = cell.volume();
+		return V * cell[u_curr] - tau * (1 - nu) * OpL(cell, u_curr, u_curr) + tau * V * func(cell, t_curr);
+	};
+
+	operator_t OpA = [&](const Cell& cell, Storable<double> u) -> double {
+		double V = cell.volume();
+		return V * cell[u] + tau * nu * OpL(cell, u_temp, u);
+	};
+
+	// Точное значение
+	mesh.for_each(
+		[&](Cell cell) {
+			cell[u_orig] = exact_solution(cell, t_curr);
+			cell[u_next] = exact_solution(cell, t_curr);
+			cell[u_diff] = std::abs(cell[u_orig] - cell[u_next]);
+			cell[u_curr] = cell[u_next];
+			cell[u_temp] = cell[u_next];
+		}
+	);
+
+    // Гиперпарметры
+    options_t opts {
+		.max_iters = 3000,
+		.atol = 1e-9,
+		.rtol = 1e-9,
+		// .callback = callback,
+		// .callback_period = 10,
+		.use_initial = true
+    };
+
+    // Решатель
+	int n_step = 0;
+    Stopwatch elapsed(true);
+	while (t_curr < t_end) {
+		if (n_step % 1 == 0) {
+			double err = mesh.sum([&](Cell cell) -> double {
+				cell[u_orig] = exact_solution(cell, t_curr);
+				cell[u_diff] = std::abs(cell[u_orig] - cell[u_next]);
+				return cell[u_diff] * cell[u_diff] * cell.volume();
+			}, 0.0);
+			err = std::sqrt(err);
+
+			std::cout << "\tStep: " << std::setw(6) << n_step << ";"
+					  << "\tTime: " << std::setw(8) << std::fixed << std::setprecision(3) << t_curr << ";"
+					  << "\t\tError (L2): " << std::setw(8) << std::scientific << std::setprecision(2) << err << ";\n";
+
+			pvd.save(mesh, t_curr);
+		}
+
+		for (int k = 0; k < 30; ++k) {
 			bicgstab(mesh, u_next, OpA, RHS, opts);
 			Eigen::Vector2d tmp = mesh.sum([&](Cell cell) {
-				cell[u_orig] = aim_func(cell);
-				cell[u_next] = omega * cell[u_next] + (1 - omega) * cell[u_tmp];
-				double res_diff = std::pow(cell[u_next] - cell[u_tmp], 2);
-				cell[u_tmp] = cell[u_next];
-				cell[u_diff] = std::abs(cell[u_orig] - cell[u_next]);
+				double res_diff = std::pow(cell[u_next] - cell[u_temp], 2);
+				cell[u_temp] = cell[u_next];
 				return Eigen::Vector2d({res_diff, std::pow(cell[u_next], 2)});
 			}, Eigen::Vector2d({0.0, 0.0}));
-			num = std::sqrt(tmp[0]);
-			denom = std::sqrt(tmp[1]);
+			double err = std::sqrt(tmp[0] / tmp[1]);
+			if (err < 1.0e-4) {
+				break;
+			}
 		}
 		mesh.for_each([&](Cell& cell) {
-			cell[u_cur] = cell[u_next];
+			cell[u_curr] = cell[u_next];
 		});
+		t_curr += tau;
+		n_step += 1;
 	}
 
 	double energy = mesh.sum([&](Cell cell) {
 		return cell[u_next] * cell.volume();
 	}, 0.0);
+
 	std::cout << "Energy: " << energy << std::endl;
     elapsed.stop();
 
     std::cout << "Elapsed time: " << elapsed.extended_time()
               << " ( " << elapsed.milliseconds() << " ms)" << std::endl;
-
-	mesh.pop(u_diff);
-	mesh.pop(u_orig);
-	mesh.pop(u_cur);
-	mesh.pop(u_tmp);
-	mesh.pop(u_next);
     return 0;
 }

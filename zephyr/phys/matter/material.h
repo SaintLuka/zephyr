@@ -16,13 +16,13 @@ public:
     /// @brief Создать материал по уравнению состояния
     template<class SomeEos>
     Material(std::shared_ptr<SomeEos> eos) {
-        static_assert(std::is_base_of<Eos, SomeEos>::value,
+        static_assert(std::is_base_of_v<Eos, SomeEos>,
                       "Can create material only from EoS");
 
-        m_eos   = eos;
-        m_cond  = Conductivity::create();
-        m_visc  = Viscosity::create();
-        m_plast = Plasticity::create();
+        eos_   = eos;
+        cond_  = Conductivity::create();
+        visc_  = Viscosity::create();
+        plast_ = Plasticity::create();
     }
 
     /// @brief Тэг материала
@@ -62,16 +62,16 @@ public:
     // Вытащить различные свойства из материала (обычно не нужно)
 
     /// @brief Получить уравнение состояния
-    Eos::Ref eos() const { return m_eos; }
+    Eos::Ref eos() const { return eos_; }
 
     /// @brief Получить модель теплопроводности
-    Conductivity::Ref cond() const { return m_cond; }
+    Conductivity::Ref cond() const { return cond_; }
 
     /// @brief Получить модель вязкости
-    Viscosity::Ref visc() const { return m_visc; }
+    Viscosity::Ref visc() const { return visc_; }
 
     /// @brief Получить модель пластичности
-    Plasticity::Ref plast() const { return m_plast; }
+    Plasticity::Ref plast() const { return plast_; }
 
 
     // Функции, связанные с уравнением состояния
@@ -155,12 +155,12 @@ public:
 private:
     /// @brief Тэг материала, может быть не связан с названием материала,
     /// а представлять роль в расчете, к примеру.
-    std::string m_tag;
+    std::string tag_;
 
-    Eos::Ptr          m_eos;    ///< Уравнение состояния
-    Conductivity::Ptr m_cond;   ///< Теплопроводность
-    Viscosity::Ptr    m_visc;   ///< Вязкость
-    Plasticity::Ptr   m_plast;  ///< Пластичность
+    Eos::Ptr          eos_;    ///< Уравнение состояния
+    Conductivity::Ptr cond_;   ///< Теплопроводность
+    Viscosity::Ptr    visc_;   ///< Вязкость
+    Plasticity::Ptr   plast_;  ///< Пластичность
 };
 
 } // namespace zephyr::phys

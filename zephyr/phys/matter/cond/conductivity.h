@@ -30,13 +30,11 @@ public:
     double kappa(double temperature = 0.0) const;
 
 protected:
-
     /// @brief Установить табличные параметры по названию
     void table_params(const std::string& name);
 
-
     /// @brief Коэффициент теплопроводности
-    double m_kappa = 0.0;
+    double kappa_ = 0.0;
 };
 
 } // namespace zephyr::phys

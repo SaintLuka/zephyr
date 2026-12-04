@@ -18,13 +18,15 @@ using rhs_t = std::function<double(const Cell&)>;
 
 /// Гиперпараметры методов
 struct options_t {
-    int max_iters = 10000;                                             // Максимальное количество итераций
-    double atol = 0.0;                                                 // Абсолютная точность
-    double rtol = 0.0;                                                 // Относительная точность, при которой завершается работа алгоритма
-    unsigned callback_period = 1000;                                   // Частота вызова функции логирования
-    bool use_initial = false;                                          // Использовать начальное приближение?
-    std::function<void(Mesh&, Storable<double>, int, double)> callback = nullptr; // Функция для логирования (int - к-во итераций, double - ошибка)
-    bool keep_cache = false;                                           // Удалять временные переменные на сетке?
+    int max_iters = 10000;      ///< Максимальное количество итераций
+    double atol = 1.0e-9;       ///< Абсолютная точность
+    double rtol = 1.0e-9;       ///< Относительная точность, при которой завершается работа алгоритма
+    bool use_initial = false;   ///< Использовать начальное приближение?
+    bool keep_cache = false;    ///< Хранить временные переменные на сетке?
+    int callback_period = 1000; ///< Частота вызова функции логирования
+
+    /// Функция для логирования (int - к-во итераций, double - ошибка)
+    std::function<void(Mesh&, Storable<double>, int, double)> callback = nullptr;
 };
 
 /// Метод скорейшего спуска (Steepest Descent)
