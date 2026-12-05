@@ -6,6 +6,10 @@ namespace zephyr::math::iterative {
 
 using zephyr::utils::threads;
 
+double _get_atol_rtol(double bnorm, double atol, double rtol) {
+	return std::max(atol, rtol * bnorm);
+}
+
 void sd(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS, const options_t& opts) {
 	//Использовать начальное приближение?
 	if (!opts.use_initial) {
@@ -50,9 +54,15 @@ void sd(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS,
 	double tau_denom = tmp[1];
 	double norm_r = std::sqrt(tmp[2]);
 
+	double tol = _get_atol_rtol(norm_rhs, opts.atol, opts.rtol);
+	double max_iters = opts.max_iters;
+	if (max_iters == INFINITY) {
+		max_iters = mesh.n_cells() * 10;
+	}
+
     //Начало цикла
-	for (int counter = 0; counter <= opts.max_iters; ++counter) {
-		if (norm_r <= std::max(opts.rtol * norm_rhs, opts.atol)) {
+	for (int counter = 0; counter <= max_iters; ++counter) {
+		if (norm_r <= tol) {
 			if (opts.callback) {
 				opts.callback(mesh, u, counter, norm_r / norm_rhs);
 			}
@@ -133,8 +143,14 @@ void cg(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS,
 
 	double norm_r = std::sqrt(tau_num_cur);
 
-    for (int counter = 1; counter <= opts.max_iters; ++counter) {
-    	if (norm_r <= std::max(opts.rtol * norm_rhs, opts.atol)) {
+	double tol = _get_atol_rtol(norm_rhs, opts.atol, opts.rtol);
+	double max_iters = opts.max_iters;
+	if (max_iters == INFINITY) {
+		max_iters = mesh.n_cells() * 10;
+	}
+
+    for (int counter = 1; counter <= max_iters; ++counter) {
+    	if (norm_r <= tol) {
     		if (opts.callback) {
     			opts.callback(mesh, u, counter, norm_r / norm_rhs);
     		}
@@ -221,8 +237,14 @@ void bicgstab(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t
 	double alpha_denom = tmp[1];
 	double norm_r = std::sqrt(tmp[2]);
 
-	for (int counter = 1; counter <= opts.max_iters; ++counter) {
-		if (norm_r <= std::max(opts.rtol * norm_rhs, opts.atol)) {
+	double tol = _get_atol_rtol(norm_rhs, opts.atol, opts.rtol);
+	double max_iters = opts.max_iters;
+	if (max_iters == INFINITY) {
+		max_iters = mesh.n_cells() * 10;
+	}
+
+	for (int counter = 1; counter <= max_iters; ++counter) {
+		if (norm_r <= tol) {
 			if (opts.callback) {
 				opts.callback(mesh, u, counter, norm_r / norm_rhs);
 			}

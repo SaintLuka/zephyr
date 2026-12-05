@@ -18,14 +18,30 @@ using zephyr::utils::Stopwatch;
 using zephyr::utils::threads;
 
 constexpr double sigma = 1.0;
+constexpr bool axial = true;
 
 double exact_solution(const Cell& cell, double t) {
 	double q = 10.0;
 
+	double u_deg, front_deg, u_const, front_const;
+	if (axial) {
+		front_deg = 1 / (3 * sigma + 2);
+		front_const = std::pow(2 * (3 * sigma + 2) / sigma *
+							  std::pow(q / 2 / M_PI / std::beta(3 / 2, 1 + 1 / sigma), sigma), 1 / (3 * sigma + 2));
+		u_deg = -3 / (3 * sigma + 2);
+		u_const = std::pow(sigma * front_const * front_const / (6 * sigma + 4), 1 / sigma);
+	} else {
+		u_deg = -1 / (sigma + 1);
+		u_const = std::pow(q / 4 / M_PI, 1 / (sigma + 1));
+
+		front_deg = 1 / (2 * sigma + 2);
+		front_const = std::pow(q * (sigma + 1) / (M_PI * sigma * u_const), 0.5);
+	}
+
 	double x = cell.x(), y = cell.y();
 	double r = sqrt(x * x + y * y);
-	bool before_front = r < 2 / std::sqrt(sigma / (sigma + 1)) * std::pow(t, 0.5 / sigma);
-	return before_front ? (q / (4 * M_PI)) * std::pow(t, -1 / sigma) * std::pow(1 - sigma / (4 * (sigma + 1)) * r * r / std::pow(t, 1 / sigma), 1 / sigma) : 0.0;
+	bool before_front = r < front_const * std::pow(t, front_deg);
+	return before_front ? u_const * std::pow(t, u_deg) * std::pow(1 - std::pow(r / front_const / std::pow(t, front_deg), 2), 1 / sigma) : 0.0;
 }
 
 double get_lambda(const Cell& cell, const Face& face, Storable<double> u) {
@@ -58,10 +74,11 @@ int main() {
 
     //Создание сетки
 	double L = 2.0, H = 2.0;
-    Rectangle gen(-L, L, -H, H);  // [x_min, x_max, y_min, y_max]
+    Rectangle gen(-L, L, axial ? 0.0 : -H, H);  // [x_min, x_max, y_min, y_max]
     gen.set_nx(100);
     gen.set_boundaries({.left=Boundary::WALL, .right=Boundary::WALL,
                         .bottom=Boundary::WALL, .top=Boundary::WALL});
+	gen.set_axial(axial);
     Mesh mesh(gen);
 
     //Переменные для хранения на сетке
@@ -87,7 +104,7 @@ int main() {
 			if (!face.is_boundary())  {
 				Vector3d face_n = face.normal();
 				Vector3d neib_c = face.neib_center();
-				double coef = face.area() * get_lambda(cell, face, u_coef) / (neib_c - cell_c).norm();
+				double coef = face.area(axial) * get_lambda(cell, face, u_coef) / (neib_c - cell_c).norm();
 				double proj = face_n.dot(neib_c - cell_c) / (neib_c - cell_c).norm();
 				res += (cell[u] - face.neib(u)) * coef * proj;
 			}
@@ -102,12 +119,12 @@ int main() {
 	double nu = 0.6;
 
 	rhs_t RHS = [&](const Cell& cell) -> double {
-		double V = cell.volume();
+		double V = cell.volume(axial);
 		return V * cell[u_curr] - tau * (1 - nu) * OpL(cell, u_curr, u_curr) + tau * V * func(cell, t_curr);
 	};
 
 	operator_t OpA = [&](const Cell& cell, Storable<double> u) -> double {
-		double V = cell.volume();
+		double V = cell.volume(axial);
 		return V * cell[u] + tau * nu * OpL(cell, u_temp, u);
 	};
 
@@ -124,23 +141,23 @@ int main() {
 
     // Гиперпарметры
     options_t opts {
-		.max_iters = 3000,
-		.atol = 1e-9,
-		.rtol = 1e-9,
-		// .callback = callback,
-		// .callback_period = 10,
+		.max_iters = 200,
+		.rtol = 1e-5,
 		.use_initial = true
+//		.callback_period = 999,
+//		.callback = callback,
     };
+	unsigned log_period = 1;
 
     // Решатель
-	int n_step = 0;
+	unsigned n_step = 0, max_iters_outer = 30;
     Stopwatch elapsed(true);
 	while (t_curr < t_end) {
-		if (n_step % 1 == 0) {
+		if (n_step % log_period == 0) {
 			double err = mesh.sum([&](Cell cell) -> double {
 				cell[u_orig] = exact_solution(cell, t_curr);
 				cell[u_diff] = std::abs(cell[u_orig] - cell[u_next]);
-				return cell[u_diff] * cell[u_diff] * cell.volume();
+				return cell[u_diff] * cell[u_diff] * cell.volume(axial);
 			}, 0.0);
 			err = std::sqrt(err);
 
@@ -151,7 +168,7 @@ int main() {
 			pvd.save(mesh, t_curr);
 		}
 
-		for (int k = 0; k < 30; ++k) {
+		for (int k = 0; k < max_iters_outer; ++k) {
 			bicgstab(mesh, u_next, OpA, RHS, opts);
 			Eigen::Vector2d tmp = mesh.sum([&](Cell cell) {
 				double res_diff = std::pow(cell[u_next] - cell[u_temp], 2);
@@ -171,7 +188,7 @@ int main() {
 	}
 
 	double energy = mesh.sum([&](Cell cell) {
-		return cell[u_next] * cell.volume();
+		return axial ? cell[u_next] * cell.volume(true) * 2 * M_PI : cell[u_next] * cell.volume();
 	}, 0.0);
 
 	std::cout << "Energy: " << energy << std::endl;
