@@ -55,10 +55,7 @@ void sd(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS,
 	double norm_r = std::sqrt(tmp[2]);
 
 	double tol = _get_atol_rtol(norm_rhs, opts.atol, opts.rtol);
-	double max_iters = opts.max_iters;
-	if (max_iters == INFINITY) {
-		max_iters = mesh.n_cells() * 10;
-	}
+	int max_iters = opts.max_iters? *opts.max_iters : 10 * mesh.n_cells();
 
     //Начало цикла
 	for (int counter = 0; counter <= max_iters; ++counter) {
@@ -144,10 +141,7 @@ void cg(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t& RHS,
 	double norm_r = std::sqrt(tau_num_cur);
 
 	double tol = _get_atol_rtol(norm_rhs, opts.atol, opts.rtol);
-	double max_iters = opts.max_iters;
-	if (max_iters == INFINITY) {
-		max_iters = mesh.n_cells() * 10;
-	}
+	int max_iters = opts.max_iters? *opts.max_iters : 10 * mesh.n_cells();
 
     for (int counter = 1; counter <= max_iters; ++counter) {
     	if (norm_r <= tol) {
@@ -238,10 +232,7 @@ void bicgstab(Mesh& mesh, Storable<double> u, const operator_t& OpL, const rhs_t
 	double norm_r = std::sqrt(tmp[2]);
 
 	double tol = _get_atol_rtol(norm_rhs, opts.atol, opts.rtol);
-	double max_iters = opts.max_iters;
-	if (max_iters == INFINITY) {
-		max_iters = mesh.n_cells() * 10;
-	}
+	int max_iters = opts.max_iters? *opts.max_iters : 10 * mesh.n_cells();
 
 	for (int counter = 1; counter <= max_iters; ++counter) {
 		if (norm_r <= tol) {

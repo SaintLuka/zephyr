@@ -18,12 +18,12 @@ using rhs_t = std::function<double(const Cell&)>;
 
 /// Гиперпараметры методов
 struct options_t {
-    int max_iters = INFINITY;      ///< Максимальное количество итераций
-    double atol = 0.0;       ///< Абсолютная точность
-    double rtol = 1.0e-5;       ///< Относительная точность, при которой завершается работа алгоритма
-    bool use_initial = false;   ///< Использовать начальное приближение?
-    bool keep_cache = false;    ///< Хранить временные переменные на сетке?
-    int callback_period = 1000; ///< Частота вызова функции логирования
+    std::optional<int> max_iters{}; ///< Максимальное количество итераций
+    double atol = 0.0;              ///< Абсолютная точность
+    double rtol = 1.0e-5;           ///< Относительная точность, при которой завершается работа алгоритма
+    bool use_initial = false;       ///< Использовать начальное приближение?
+    bool keep_cache = false;        ///< Хранить временные переменные на сетке?
+    int callback_period = 1000;     ///< Частота вызова функции логирования
 
     /// Функция для логирования (int - к-во итераций, double - ошибка)
     std::function<void(Mesh&, Storable<double>, int, double)> callback = nullptr;

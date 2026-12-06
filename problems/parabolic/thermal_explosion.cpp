@@ -18,7 +18,7 @@ using zephyr::utils::Stopwatch;
 using zephyr::utils::threads;
 
 constexpr double sigma = 1.0;
-constexpr bool axial = true;
+constexpr bool axial = false;
 
 double exact_solution(const Cell& cell, double t) {
 	double q = 10.0;
@@ -74,7 +74,7 @@ int main() {
 
     //Создание сетки
 	double L = 2.0, H = 2.0;
-    Rectangle gen(-L, L, axial ? 0.0 : -H, H);  // [x_min, x_max, y_min, y_max]
+    Rectangle gen(-L, L, 0.0, H);  // [x_min, x_max, y_min, y_max]
     gen.set_nx(100);
     gen.set_boundaries({.left=Boundary::WALL, .right=Boundary::WALL,
                         .bottom=Boundary::WALL, .top=Boundary::WALL});
@@ -112,8 +112,8 @@ int main() {
 		return res;
 	};
 
-	double t_curr = 0.05;
-	double t_end  = 0.20;
+	double t_curr = 0.02;
+	double t_end  = 0.25;
 
 	double tau = 0.001;
 	double nu = 0.6;
@@ -147,7 +147,7 @@ int main() {
 //		.callback_period = 999,
 //		.callback = callback,
     };
-	unsigned log_period = 1;
+	unsigned log_period = 10;
 
     // Решатель
 	unsigned n_step = 0, max_iters_outer = 30;
