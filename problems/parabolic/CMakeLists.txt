@@ -1,5 +1,6 @@
 list(APPEND PROBLEMS poisson)
 list(APPEND PROBLEMS thermal_explosion.cpp)
+list(APPEND PROBLEMS potential.cpp)
 
 # Assuming all files in the directory are tests
 if (ZEPHYR_PROBLEMS_ALL)
