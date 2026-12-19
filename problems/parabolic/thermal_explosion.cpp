@@ -17,8 +17,9 @@ using generator::Rectangle;
 using zephyr::utils::Stopwatch;
 using zephyr::utils::threads;
 
-constexpr double sigma = 1.0;
+constexpr double sigma = 2.5;
 constexpr bool axial = false;
+constexpr bool criterion = false; // true - критерий по оператору, false - по температуре
 
 double exact_solution(const Cell& cell, double t) {
 	double q = 10.0;
@@ -57,6 +58,38 @@ double get_lambda(const Cell& cell, const Face& face, Storable<double> u) {
 
 double func(const Cell& cell, double t) {
 	return 0.0;
+}
+
+void set_flags(Mesh &mesh, Storable<double> u, operator_t OpL) {
+    if (!mesh.adaptive()) { return; }
+
+    // Пороги (относительный и абсолютный) на разбиение
+    const double rxi = 5.0e-2, axi = 1.0e-3;
+
+    mesh.for_each([&](Cell cell) {
+        cell.set_flag(-1);
+
+		double crit_cur = criterion ? OpL(cell, u) : cell[u];
+        double split = std::max(rxi * std::abs(crit_cur), axi);
+
+        for (auto face: cell.faces()) {
+            if (face.is_boundary()) {
+                continue;
+            }
+            double crit_neib = criterion ? OpL(face.neib(), u) : face.neib(u);
+
+            // Большой перепад температуры
+            if (std::abs(crit_cur - crit_neib) > split) {
+                cell.set_flag(1);
+                break;
+            }
+
+            // Пороги минимум в два раза меньше
+            if (std::abs(crit_cur - crit_neib) > 0.4 * split) {
+                cell.set_flag(0);
+            }
+        }
+    });
 }
 
 void callback(Mesh& mesh, Storable<double> u, int iter_num, double r_err) {
@@ -139,6 +172,30 @@ int main() {
 		}
 	);
 
+	mesh.set_max_level(3);
+	Distributor distr;
+	distr.merge = [&](const Children &children, Cell &parent) {
+  		double sum = 0.0;
+  		for (auto child: children) {
+    		sum += child[u_next] * child.volume(axial);
+  		}
+  		parent[u_next] = sum / parent.volume(axial);
+  		parent[u_curr] = parent[u_next];
+  		parent[u_temp] = parent[u_next];
+  		parent[u_orig] = exact_solution(parent, t_curr);
+  		parent[u_diff] = std::abs(parent[u_orig] - parent[u_next]);
+	};
+	distr.split = [&](const Cell &parent, Children &children) {
+  		for (auto child: children) {
+    		child[u_next] = parent[u_next];
+    		child[u_curr] = parent[u_curr];
+    		child[u_temp] = parent[u_temp];
+    		child[u_orig] = exact_solution(child, t_curr);
+    		child[u_diff] = std::abs(child[u_orig] - child[u_next]);
+  		}
+	};
+	mesh.set_distributor(distr);
+
     // Гиперпарметры
     options_t opts {
 		.max_iters = 200,
@@ -180,6 +237,8 @@ int main() {
 				break;
 			}
 		}
+		set_flags(mesh, u_next, OpA);
+		mesh.refine();
 		mesh.for_each([&](Cell& cell) {
 			cell[u_curr] = cell[u_next];
 		});
