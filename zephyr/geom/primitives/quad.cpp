@@ -377,6 +377,7 @@ Vector3d Quad::centroid_oxy(double area) const {
 }
 
 Vector3d Quad::centroid_as(double vol_as) const {
+    throw std::runtime_error("Bad implementation? Delete this function");
     z_assert(oxy(), "Quad::centroid_as: only for plain quads");
     if (vol_as == 0.0) {
         vol_as = Quad::volume_as();

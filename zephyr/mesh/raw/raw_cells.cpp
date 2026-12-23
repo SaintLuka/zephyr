@@ -709,18 +709,8 @@ void RawCells::set_cell(index_t ic, const Quad& quad, bool axial) {
 
     volume[ic] = quad.area();
     center[ic] = quad.centroid(volume[ic]);
-
-    volume[ic]     = quad.area();
-    volume_alt[ic] = quad.volume_as();
-    center[ic]     = quad.centroid_as(volume_alt[ic]);
-
-    volume[ic] = quad.area();
-    if (!axial) {
-        center[ic]     = quad.centroid(volume[ic]);
-    }
-    else {
+    if (axial) {
         volume_alt[ic] = quad.volume_as();
-        center[ic]     = quad.centroid_as(volume_alt[ic]);
     }
 
     faces.offsets[ic] = 8 * ic;
