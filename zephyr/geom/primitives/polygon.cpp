@@ -33,15 +33,15 @@ Polygon::Polygon(std::vector<Vector3d>&& vertices)
 }
 
 void Polygon::calc_params() {
-    m_center = Vector3d::Zero();
+    center_ = Vector3d::Zero();
     if (vs.empty()) return;
     for (const auto &v: vs) {
-        m_center += v;
-        if (m_center.z() != 0.0) {
+        center_ += v;
+        if (center_.z() != 0.0) {
             plane_oxy = false;
         }
     }
-    m_center /= vs.size();
+    center_ /= vs.size();
 }
 
 std::vector<double> Polygon::xs() const {
@@ -82,7 +82,7 @@ Box Polygon::bbox() const {
 }
 
 Vector3d Polygon::center() const {
-    return m_center;
+    return center_;
 }
 
 // Компаратор для точек полигона на плоскости Oxy, упорядочивает точки
@@ -131,7 +131,7 @@ private:
 
 Polygon& Polygon::sort() {
     z_assert(plane_oxy, "Polygon::sort: not plain polygon");
-    Comp2D comp(m_center);
+    Comp2D comp(center_);
     std::ranges::sort(vs, comp);
     return *this;
 }
@@ -180,9 +180,9 @@ Vector3d Polygon::normal(const Vector3d& view) const {
     for (int i = 0; i < size(); ++i) {
         const auto &v1 = vs[i];
         const auto &v2 = vs[(i + 1) % size()];
-        S += (v1 - m_center).cross(v2 - m_center);
+        S += (v1 - center_).cross(v2 - center_);
     }
-    if ((m_center - view).dot(S) < 0.0) {
+    if ((center_ - view).dot(S) < 0.0) {
         S *= -1.0;
     }
     return S.normalized();
@@ -194,7 +194,7 @@ double Polygon::area() const {
         for (int i = 0; i < size(); ++i) {
             const auto &v1 = vs[i];
             const auto &v2 = vs[(i + 1) % size()];
-            S += cross(m_center, v1, v2);
+            S += cross(center_, v1, v2);
         }
         return 0.5 * S;
     }
@@ -203,7 +203,7 @@ double Polygon::area() const {
     for (int i = 0; i < size(); ++i) {
         const auto &v1 = vs[i];
         const auto &v2 = vs[(i + 1) % size()];
-        S += (v1 - m_center).cross(v2 - m_center);
+        S += (v1 - center_).cross(v2 - center_);
     }
     return 0.5 * S.norm();
 }
@@ -234,8 +234,8 @@ Vector3d Polygon::centroid(double S) const {
         const auto &v2 = vs[(i + 1) % size()];
 
         // барицентр и площадь треугольника
-        Vector3d ci = (1.0 / 3.0) * (v1 + v2 + m_center);
-        double area_i = 0.5 * (v1 - m_center).cross(v2 - m_center).norm();
+        Vector3d ci = (1.0 / 3.0) * (v1 + v2 + center_);
+        double area_i = 0.5 * (v1 - center_).cross(v2 - center_).norm();
         C += ci * area_i;
         area_sum += area_i;
     }
@@ -256,7 +256,7 @@ double Polygon::clip_area(const std::function<bool(const Vector3d&)>& inside, in
         const auto &v1 = vs[i];
         const auto &v2 = vs[(i + 1) % size()];
 
-        Triangle tri(m_center, v1, v2);
+        Triangle tri(center_, v1, v2);
         area += tri.clip_area(inside, n);
     }
 
@@ -597,11 +597,11 @@ double Polygon::disk_clip_area(const Vector3d& c, double R) const {
         auto sec = intersection2D::find(circle, obj::segment{v1, v2});
 
         auto inner = [this, &c, &R](const Vector3d& p1, const Vector3d& p2) -> double {
-            return cross(m_center, p1, p2);
+            return cross(center_, p1, p2);
         };
 
         auto outer = [this, &c, &R](const Vector3d& p1, const Vector3d& p2) -> double {
-            return R * R * angle(c, p1, p2) + cross(p2 - p1, m_center - c);
+            return R * R * angle(c, p1, p2) + cross(p2 - p1, center_ - c);
         };
 
         double part = 0.0;
@@ -730,6 +730,77 @@ Vector3d Polygon::disk_clip_normal(const Vector3d& c, double R) const {
     return {std::cos(phi), std::sin(phi), 0.0};
 }
 
+Vector3d Polygon::line_section(const Vector3d& r0, Vector3d dir) const {
+    z_assert(plane_oxy, "Polygon::line_section: not plain polygon");
+    z_assert(r0.z() == 0.0 && dir.z() == 0.0, "Polygon::line_section: assuming line in Oxy plane");
+
+    Vector3d nan_vec{NAN, NAN, NAN};
+
+    const int n = vs.size();
+    if (n < 3) return nan_vec;
+
+    // Работаем в 2D (плоскость Oxy)
+    // Параметризация прямой: P(t) = r0 + t * dir
+    // Для каждого ребра (A, B) найдём пересечение с прямой.
+    // Так как полигон выпуклый, прямая пересекает его ровно в 0 или 2 точках
+    // (либо касается — тогда 1 точка, что тоже валидно как вырожденное сечение).
+
+    // Направление должно быть ненулевым в плоскости Oxy
+    if (dir.isZero()) {
+        return nan_vec;
+    }
+    dir.normalize();
+
+    bool found = false;
+    double t_min =  std::numeric_limits<double>::infinity();
+    double t_max = -std::numeric_limits<double>::infinity();
+    for (int i = 0; i < n; ++i) {
+        const Vector3d& v1 = vs[i];
+        const Vector3d& v2 = vs[(i + 1) % n];
+
+        const double eps = 1.0e-12 * (v2 - v1).norm();
+
+        const double s1 = (v1 - r0).cross(dir).z();
+        const double s2 = (v2 - r0).cross(dir).z();
+
+        // Ребро целиком на прямой
+        if (std::abs(s1) < eps && std::abs(s2) < eps) {
+            double t1 = (v1 - r0).dot(dir);
+            double t2 = (v2 - r0).dot(dir);
+            t_min = std::min({t_min, t1, t2});
+            t_max = std::max({t_max, t1, t2});
+            found = true;
+            continue;
+        }
+
+        // Вершина A на прямой (учитываем один раз — на ребре i,
+        // чтобы не задвоить с предыдущим ребром; для min/max это не критично,
+        // но чище)
+        if (std::abs(s1) < eps) {
+            double t1 = (v1 - r0).dot(dir);
+            t_min = std::min(t_min, t1);
+            t_max = std::max(t_max, t1);
+            found = true;
+        }
+
+        // Строгое пересечение ребра с прямой
+        if ((s1 > eps && s2 < -eps) || (s1 < -eps && s2 > eps)) {
+            double u = s1 / (s1 - s2);
+            Vector3d v = v1 + u * (v2 - v1);
+            double t = (v - r0).dot(dir);
+            t_min = std::min(t_min, t);
+            t_max = std::max(t_max, t);
+            found = true;
+        }
+    }
+
+    if (!found) return nan_vec;
+
+    Vector3d center = r0 + 0.5 * (t_min + t_max) * dir;
+    center.z() = 0.0;
+    return center;
+}
+
 double Polygon::volume_fraction(
         const std::function<bool(const Vector3d&)>& inside,
         int n_points) const {
@@ -737,7 +808,7 @@ double Polygon::volume_fraction(
     double res = 0.0;
     for (int i = 0; i < size(); ++i) {
         int j = (i + 1) % size();
-        Triangle tri(vs[i], vs[j], m_center);
+        Triangle tri(vs[i], vs[j], center_);
         res += tri.volume_fraction(inside, n) * tri.area();
     }
     return res / area();
@@ -747,7 +818,7 @@ double Polygon::integrate_low(const std::function<double(const Vector3d&)>& func
     double res = 0.0;
     for (int i = 0; i < size(); ++i) {
         int j = (i + 1) % size();
-        Triangle tri(vs[i], vs[j], m_center);
+        Triangle tri(vs[i], vs[j], center_);
         res += tri.integrate_low(func, n);
     }
     return res;
@@ -757,7 +828,7 @@ double Polygon::integrate_mid(const std::function<double(const Vector3d&)>& func
     double res = 0.0;
     for (int i = 0; i < size(); ++i) {
         int j = (i + 1) % size();
-        Triangle tri(vs[i], vs[j], m_center);
+        Triangle tri(vs[i], vs[j], center_);
         res += tri.integrate_mid(func, n);
     }
     return res;
@@ -767,7 +838,7 @@ double Polygon::integrate_high(const std::function<double(const Vector3d&)>& fun
     double res = 0.0;
     for (int i = 0; i < size(); ++i) {
         int j = (i + 1) % size();
-        Triangle tri(vs[i], vs[j], m_center);
+        Triangle tri(vs[i], vs[j], center_);
         res += tri.integrate_high(func, n);
     }
     return res;
@@ -777,7 +848,7 @@ double Polygon::integrate_extra(const std::function<double(const Vector3d&)>& fu
     double res = 0.0;
     for (int i = 0; i < size(); ++i) {
         int j = (i + 1) % size();
-        Triangle tri(vs[i], vs[j], m_center);
+        Triangle tri(vs[i], vs[j], center_);
         res += tri.integrate_extra(func, n);
     }
     return res;

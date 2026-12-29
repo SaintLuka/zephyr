@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.14)
+cmake_minimum_required(VERSION 3.15)
 project(zephyr
     VERSION   0.1
     LANGUAGES CXX)
@@ -28,7 +28,7 @@ option(ZEPHYR_EIGEN        "Use Eigen library"  ON)
 option(ZEPHYR_MPI          "Use MPI functions"  OFF)
 option(ZEPHYR_PROBLEMS     "Build problems"     ON)
 option(ZEPHYR_PROBLEMS_ALL "Build ALL problems" OFF)
-option(ZEPHYR_PYTHON       "Use python libs"    OFF)
+option(ZEPHYR_PYTHON       "Python bindings"    ON)
 option(ZEPHYR_TESTS        "Build tests"        OFF)
 option(ZEPHYR_TESTS_ALL    "Build ALL tests"    OFF)
 
@@ -57,7 +57,9 @@ endif()
 find_package(Boost   COMPONENTS program_options REQUIRED)
 if (ZEPHYR_PYTHON)
     find_package(Python3 COMPONENTS Interpreter Development NumPy REQUIRED)
-    find_package(pybind11 REQUIRED)
+    find_package(pybind11 CONFIG REQUIRED)
+
+    add_subdirectory(python)
 
     get_filename_component(PYTHON_EXE_DIR "${Python3_EXECUTABLE}" DIRECTORY)
     get_filename_component(PYTHONHOME "${PYTHON_EXE_DIR}" ABSOLUTE)

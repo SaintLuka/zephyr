@@ -137,6 +137,12 @@ public:
     /// То же самое методом Брента
     Vector3d find_section_brent(const Vector3d& n, double alpha) const;
 
+    /// @brief Находит центр пересечения прямой и многогранника. Если пересечения нет,
+    /// то возвращается NaN-вектор.
+    /// @param r0 Точка прямой
+    /// @param dir Направление прямой
+    Vector3d line_section(const Vector3d& r0, Vector3d dir) const;
+
     /// @brief Объемная доля, которая отсекается от ячейки некоторым телом.
     /// @param inside Характеристическая функция: true, если точка находится
     /// внутри тела, иначе false

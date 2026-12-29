@@ -12,15 +12,18 @@ private:
     using BaseVertex_Ref = const std::shared_ptr<BaseNode> &;
 
 public:
+    using Ptr = std::shared_ptr<Circle>;
+    using Ref = const std::shared_ptr<Circle>;
+
     /// @brief Окружность по радиусу и центру
     explicit Circle(double R, const Vector3d &v0 = {0.0, 0.0, 0.0});
 
     /// @brief Создать указатель на окружность по радиусу и центру
-    static Curve::Ptr create(double R, const Vector3d &v0 = {0.0, 0.0, 0.0});
+    static Circle::Ptr create(double R, const Vector3d &v0 = {0.0, 0.0, 0.0});
 
     /// @brief Создать указатель на окружность по трем базисным точкам окружности
     /// @throw Исключение, если точки принадлежат одной прямой
-    static Curve::Ptr create(BaseVertex_Ref v1, BaseVertex_Ref v2, BaseVertex_Ref v3);
+    static Circle::Ptr create(BaseVertex_Ref v1, BaseVertex_Ref v2, BaseVertex_Ref v3);
 
     /// @brief Координата X
     double get_X(double t) const final;

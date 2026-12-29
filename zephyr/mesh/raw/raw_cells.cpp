@@ -171,6 +171,60 @@ Polyhedron RawCells::polyhedron(index_t ic) const {
     throw std::runtime_error("RawCell::polyhedron() error #2");
 }
 
+RawCells::overline_t RawCells::overline(const Vector3d& v1, const Vector3d& v2) const {
+    // TODO: Параллельная версия
+    struct point_t {
+        double dist;
+        index_t index;
+        Vector3d point;
+
+        bool operator<(const point_t& rhs) const {
+            return dist < rhs.dist;
+        }
+    };
+
+    std::vector<point_t> points;
+    if (dim_ == 2) {
+        points.reserve(2 * std::sqrt(n_cells()));
+    }
+    else {
+        points.reserve(3 * std::cbrt(n_cells()));
+    }
+
+    const int dim = dim_;
+
+    Vector3d dir = (v2 - v1).normalized();
+    for (index_t ic = 0; ic < n_cells(); ++ic) {
+        Vector3d point;
+        if (dim < 3) {
+            point = polygon(ic).line_section(v1, dir);
+        }
+        else {
+            point = polyhedron(ic).line_section(v1, dir);
+        }
+        if (!point.hasNaN()) {
+            double r = 0.55 * incircle_diameter(ic);
+            if ((point - center[ic]).squaredNorm() < r * r) {
+                double dist = (point - v1).dot(dir);
+                points.emplace_back(dist, ic, point);
+            }
+        }
+    }
+
+    std::sort(points.begin(), points.end());
+
+    const index_t n = points.size();
+    overline_t res;
+    res.indices.resize(n);
+    res.points.resize(n);
+
+    for (index_t i = 0; i < n; ++i) {
+        res.indices[i] = points[i].index;
+        res.points[i]  = points[i].point;
+    }
+    return res;
+}
+
 double RawCells::approx_vol_fraction(index_t ic, const InFunction &inside) const {
     if (dim_ < 3) {
         if (adaptive_) {

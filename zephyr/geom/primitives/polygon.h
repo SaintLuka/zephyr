@@ -113,6 +113,13 @@ public:
     /// окружность пересекает многоугольник, нулевая нормаль в остальных случаях.
     Vector3d disk_clip_normal(const Vector3d& c, double R) const;
 
+    /// @brief Находит центр пересечения прямой и полигона, подразумевается,
+    /// что полигон и прямая лежат в плоскости Oxy. Если пересечения нет,
+    /// то возвращается NaN-вектор. Отсечения небольших уголков не считаются.
+    /// @param r0 Точка прямой
+    /// @param dir Направление прямой
+    Vector3d line_section(const Vector3d& r0, Vector3d dir) const;
+
     /// @brief Доля полигона, которая отсекается от ячейки некоторым телом.
     /// @param inside Характеристическая функция: true, если точка находится
     /// внутри тела, иначе false
@@ -144,9 +151,9 @@ protected:
     /// @brief Пересчитывает центр полигона
     void calc_params();
 
-    bool plane_oxy{true};                 ///< Плоский полигон в плоскости Oxy
-    std::vector<Vector3d> vs{};           ///< Массив вершин
-    Vector3d m_center{Vector3d::Zero()};  ///< Центр полигона
+    bool plane_oxy{true};                ///< Плоский полигон в плоскости Oxy
+    std::vector<Vector3d> vs{};          ///< Массив вершин
+    Vector3d center_{Vector3d::Zero()};  ///< Центр полигона
 };
 
 /// @brief Вывод многоугольника в консоль

@@ -248,6 +248,15 @@ public:
     /// @brief Создать полигон из ячейки (для 2D ячеек -- UB)
     geom::Polyhedron polyhedron(index_t ic) const;
 
+    /// @brief Данные сечения вдоль линии
+    struct overline_t {
+        std::vector<index_t> indices;  ///< Индексы ячеек
+        std::vector<Vector3d> points;  ///< Узлы внутри ячеек
+    };
+
+    /// @brief Получить сечение вдоль линии
+    overline_t overline(const Vector3d& v1, const Vector3d& v2) const;
+
     /// @}
 
     /// @{ @name Сечения и интегрирование по ячейке

@@ -14,14 +14,17 @@ private:
     using BaseVertex_Ref = const std::shared_ptr<BaseNode> &;
 
 public:
+    using Ptr = std::shared_ptr<Plane>;
+    using Ref = const std::shared_ptr<Plane>&;
+
     /// @brief Конструктор по двум точкам
     Plane(const Vector3d &v1, const Vector3d &v2);
 
     /// @brief Создание указателя по двум точкам
-    static Curve::Ptr create(const Vector3d &v1, const Vector3d &v2);
+    static Plane::Ptr create(const Vector3d &v1, const Vector3d &v2);
 
     /// @brief Создание указателя по двум базисным точкам
-    static Curve::Ptr create(BaseVertex_Ref v1, BaseVertex_Ref v2);
+    static Plane::Ptr create(BaseVertex_Ref v1, BaseVertex_Ref v2);
 
     /// @brief Координата X
     double get_X(double t) const final;

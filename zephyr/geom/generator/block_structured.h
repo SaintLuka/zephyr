@@ -44,6 +44,8 @@ class BlockStructured : public Generator {
     static constexpr int default_iters_count{3000};
 
 public:
+    using Ptr = std::shared_ptr<BlockStructured>;
+
     /// @brief Конструктор
     BlockStructured();
 

@@ -14,6 +14,7 @@
 #include <zephyr/utils/mpi.h>
 #include <zephyr/utils/threads.h>
 #include <zephyr/utils/stopwatch.h>
+#include <zephyr/utils/pyplot.h>
 
 using namespace zephyr::io;
 using namespace zephyr::phys;
@@ -48,6 +49,47 @@ void set_flags(Mesh &mesh, Storable<PState> z) {
         }
         cell.set_flag(-1);
     });
+}
+
+void plot_density_overline(SedovBlast3D& test, Mesh& mesh, const SmFluid& solver, double t) {
+    using namespace zephyr::utils;
+
+    // Будем сносить с интерполяцией
+    solver.compute_grad(mesh);
+
+    auto z = solver.part.init;
+    auto d_dx = solver.part.d_dx;
+    auto d_dy = solver.part.d_dy;
+
+    Vector3d v1 = {0.0, 0.0, 0.0};
+    Vector3d v2 = {1.0, 0.997435, 0.0};
+    auto overline = mesh.local_cells().overline(v1, v2);
+
+    index_t n = overline.indices.size();
+    std::vector<double> rs(n);
+    std::vector<double> rho_num(n);
+    std::vector<double> rho_exact(n);
+    for (index_t i = 0; i < n; ++i) {
+        Cell cell = mesh[overline.indices[i]];
+        Vector3d c = cell.center();
+        Vector3d p = overline.points[i];
+
+        rs[i] = p.norm();
+        rho_exact[i] = test.density_t(p, t);
+        rho_num[i] = cell[z].density + cell[d_dx].density * (p - c).x() + cell[d_dy].density * (p - c).y();
+    }
+
+    pyplot plt;
+    plt.figure({.figsize={6.0, 4.0}, .dpi=175});
+    plt.plot(rs, rho_exact, {line_options{.linestyle="solid", .linewidth=0.5, .color="black", .label="Exact solution"}});
+    plt.plot(rs, rho_num, {line_options{.linestyle="dashed", .linewidth=1.5, .color="tab:blue", .label="Numerical"}});
+    plt.xlim(0.0, 1.1);
+    plt.xlabel("r");
+    plt.ylabel("Density");
+    plt.grid(true);
+    plt.legend();
+    plt.tight_layout();
+    plt.show();
 }
 
 int main(int argc, char** argv) {
@@ -173,5 +215,7 @@ int main(int argc, char** argv) {
     mpi::cout << "\nElapsed time:   " << elapsed.extended_time()
               << " ( " << elapsed.milliseconds() << " ms)\n";
 
+    // matplotlib plot density overline
+    plot_density_overline(test, mesh, solver, curr_time);
     return 0;
 }

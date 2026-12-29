@@ -1202,6 +1202,49 @@ Vector3d Polyhedron::find_section(const Vector3d& n, double alpha) const {
 
 }
 
+Vector3d Polyhedron::line_section(const Vector3d& r0, Vector3d dir) const {
+    const Vector3d nan_vec{NAN, NAN, NAN};
+
+    if (verts.size() < 4) return nan_vec;
+
+    // Направление должно быть ненулевым в плоскости Oxy
+    if (dir.isZero()) return nan_vec;
+    dir.normalize();
+
+    constexpr double eps = 1.0e-12;
+    double t_min =  std::numeric_limits<double>::infinity();
+    double t_max = -std::numeric_limits<double>::infinity();
+
+    bool found = false;
+    for (int i = 0; i < n_faces(); ++i) {
+        double denom = faces_s[i].dot(dir);
+        if (std::abs(denom) < eps) continue;
+
+        double t = (faces_c[i] - r0).dot(faces_s[i]) / denom;
+
+        Vector3d p = r0 + t * dir;
+
+        bool inside = true;
+        const int m = faces[i].size();
+        for (int j = 0; j < m; ++j) {
+            const Vector3d& v1 = verts[faces[i][j]];
+            const Vector3d& v2 = verts[faces[i][(j + 1) % m]];
+            if ((v1 - p).cross(v2 - p).dot(faces_s[i]) < -eps) {
+                inside = false;
+                break;
+            }
+        }
+        if (inside) {
+            t_min = std::min(t_min, t);
+            t_max = std::max(t_max, t);
+            found = true;
+        }
+    }
+
+    if (!found) return nan_vec;
+    return r0 + 0.5 * (t_min + t_max) * dir;
+}
+
 double Polyhedron::volume_fraction(
         const std::function<bool(const Vector3d&)>& inside,
         int n_points) const {

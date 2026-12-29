@@ -8,11 +8,11 @@ Circle::Circle(double _R, const Vector3d &_v0) {
     v0 = _v0;
 }
 
-Curve::Ptr Circle::create(double _R, const Vector3d &_v0) {
+Circle::Ptr Circle::create(double _R, const Vector3d &_v0) {
     return std::make_shared<Circle>(_R, _v0);
 }
 
-Curve::Ptr Circle::create(BaseNode::Ref v1, BaseNode::Ref v2, BaseNode::Ref v3) {
+Circle::Ptr Circle::create(BaseNode::Ref v1, BaseNode::Ref v2, BaseNode::Ref v3) {
     Vector3d a = v2->pos() - v1->pos();
     Vector3d b = v3->pos() - v1->pos();
 

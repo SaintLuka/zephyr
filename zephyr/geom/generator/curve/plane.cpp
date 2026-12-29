@@ -7,11 +7,11 @@ Plane::Plane(const Vector3d &_v1, const Vector3d &_v2)
     : v1(_v1), v2(_v2) {
 }
 
-Curve::Ptr Plane::create(const Vector3d &_v1, const Vector3d &_v2) {
+Plane::Ptr Plane::create(const Vector3d &_v1, const Vector3d &_v2) {
     return std::make_shared<Plane>(_v1, _v2);
 }
 
-Curve::Ptr Plane::create(BaseNode::Ref v1, BaseNode::Ref v2) {
+Plane::Ptr Plane::create(BaseNode::Ref v1, BaseNode::Ref v2) {
     return std::make_shared<Plane>(v1->pos(), v2->pos());
 }
 

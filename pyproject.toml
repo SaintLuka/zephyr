@@ -1,0 +1,24 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.13"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "zephyr"
+version = "0.1.0"
+requires-python = ">=3.9"
+
+[tool.scikit-build]
+wheel.packages = ["python/zephyr"]
+build-dir = "../build/{wheel_tag}"
+ninja.make-fallback = true
+
+# cmake options
+cmake.define.ZEPHYR_ASSERTS      = "OFF"  # Enable asserts
+cmake.define.ZEPHYR_MPI          = "OFF"  # Use MPI functions
+cmake.define.ZEPHYR_PYTHON       = "ON"   # Python bindings
+
+# test and problems
+cmake.define.ZEPHYR_TESTS        = "OFF"  # Build tests
+cmake.define.ZEPHYR_TESTS_ALL    = "OFF"  # Build ALL tests
+cmake.define.ZEPHYR_PROBLEMS     = "ON"   # Build problems
+cmake.define.ZEPHYR_PROBLEMS_ALL = "OFF"  # Build ALL problems
