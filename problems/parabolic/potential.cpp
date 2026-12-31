@@ -14,13 +14,13 @@ using generator::Rectangle;
 using zephyr::utils::Stopwatch;
 using zephyr::utils::threads;
 
-constexpr bool axial = false;
+constexpr bool axial = true;
 constexpr double r1 = 1.0, r2 = 2.0;
-constexpr bool criterion = true; //Критерий адаптации: считать разность температур или разность лапласианов
 constexpr double q = 100.0, r0 = 100.0;
 
-double exact_solution(const Cell& cell) {
-	double r = std::hypot(cell.x(), cell.y());
+template <class Point>
+double exact_solution(const Point& p) {
+	double r = std::hypot(p.x(), p.y());
 	double b2 = axial ? q / 3 * ((std::pow(r2, 3) - std::pow(r1, 3)) / r2 + std::pow(r2, 2) / 2 + std::pow(r1, 3) / r2) : q / 4 * (r2 * r2 + 2 * (r2 * r2 - r1 * r1) * std::log(r0 / r2) - 2 * r1 * r1 * std::log(r2));
 	double b1 = axial ? b2 - q * r1 * r1 / 2 : q / 4 * ((r2 * r2 - r1 * r1) * (1 + 2 * std::log(r0 / r2)) + 2 * r1 * r1 * std::log(r1 / r2));
 	if (r < r1) {
@@ -67,17 +67,17 @@ rhs_t RHS = [](const Cell& cell) {
   			if (face.flag() == Boundary::ZOE) continue;
   			Vector3d face_c = face.center();
     		double coef = face.area(axial) / (face_c - cell_c).norm();
-    		res += exact_solution(cell) * coef;
+    		res += exact_solution(face) * coef;
   		}
   	}
     return res;
 };
 
-void set_flags(Mesh &mesh, Storable<double> u, operator_t OpL) {
+void set_flags(Mesh &mesh, Storable<double> u, operator_t OpL, bool criterion = false) {
     if (!mesh.adaptive()) { return; }
 
     // Пороги (относительный и абсолютный) на разбиение
-    const double rxi = 5.0e-2, axi = 1.0e-2;
+    const double rxi = 5.0e-2, axi = 1.0e-3;
 
     mesh.for_each([&](Cell cell) {
         cell.set_flag(-1);
@@ -110,7 +110,7 @@ int main() {
 	threads::on();
 
     // Создание сетки
-	double L = 3.0, H = 3.0;
+	double L = 4.0, H = 4.0;
 	Rectangle gen(-L, L, 0.0, H);  // [x_min, x_max, y_min, y_max]
     gen.set_nx(400);
     gen.set_boundaries({.left=Boundary::WALL, .right=Boundary::WALL,
@@ -120,22 +120,18 @@ int main() {
 
     // Переменные для хранения на сетке
     Storable<double> u_cur = mesh.add<double>("u_cur");
-    Storable<double> u_orig = mesh.add<double>("u_orig");
-	Storable<double> u_diff = mesh.add<double>("u_diff");
 
     // Файл для записи
     PvdFile pvd("poisson", "output");
 
 	// Переменные для хранения на файле
 	pvd.variables.add_cell_data("u_approx", u_cur);
-	pvd.variables.add_cell_data("u_orig", u_orig);
-	pvd.variables.add_cell_data("u_diff", u_diff);
+	pvd.variables += {"u_orig", [&](Cell& cell) -> double {return exact_solution(cell);}};
+	pvd.variables += {"u_diff", [&](Cell& cell) -> double {return std::abs(cell[u_cur] - exact_solution(cell));}};
 
 	// Точное и начальное (нулевое) значение
 	mesh.for_each(
 		[&](Cell cell) {
-			cell[u_orig] = exact_solution(cell);
-			cell[u_diff] = std::abs(cell[u_orig] - cell[u_cur]);
 			cell[u_cur] = 0.0;
 		}
 	);
@@ -151,6 +147,7 @@ int main() {
 		.use_initial = true
 	};
 	int n_iters = 3; // количество адаптаций сетки
+	constexpr bool criterion = true; //Критерий адаптации: считать разность температур или разность лапласианов
 
 	mesh.set_max_level(3);
 	Distributor distr;
@@ -160,12 +157,10 @@ int main() {
     		sum += child[u_cur] * child.volume(axial);
   		}
   		parent[u_cur] = sum / parent.volume(axial);
-  		parent[u_orig] = exact_solution(parent);
 	};
 	distr.split = [&](const Cell &parent, Children &children) {
   		for (auto child: children) {
     		child[u_cur] = parent[u_cur];
-    		child[u_orig] = exact_solution(child);
   		}
 	};
 	mesh.set_distributor(distr);
@@ -175,24 +170,18 @@ int main() {
     elapsed.resume();
     for (int i = 0; i < n_iters; i++) {
     	bicgstab(mesh, u_cur, OpL, RHS, opts);
-    	set_flags(mesh, u_cur, OpL);
+    	set_flags(mesh, u_cur, OpL, criterion);
     	mesh.refine();
     }
     bicgstab(mesh, u_cur, OpL, RHS, opts);
-	mesh.for_each(
-		[&](Cell cell) {
-			cell[u_orig] = exact_solution(cell);
-			cell[u_diff] = std::abs(cell[u_orig] - cell[u_cur]);
-		}
-	);
 	elapsed.stop();
 
-	double err = mesh.max([&](Cell cell) -> double { return cell[u_diff]; });
+	double err = mesh.max([&](Cell cell) -> double { return std::abs(cell[u_cur] - exact_solution(cell)); });
 	std::cout << "Max error: " << err << std::endl;
 
     std::cout << "Elapsed time: " << elapsed.extended_time()
               << " ( " << elapsed.milliseconds() << " ms)" << std::endl;
 
-    pvd.save(mesh, 2);
+    pvd.save(mesh, 1);
     return 0;
 }

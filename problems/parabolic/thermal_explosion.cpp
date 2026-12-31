@@ -3,6 +3,7 @@
 #include <zephyr/mesh/mesh.h>
 #include <zephyr/io/pvd_file.h>
 #include <zephyr/utils/threads.h>
+#include <zephyr/utils/mpi.h>
 #include <zephyr/utils/stopwatch.h>
 
 #include <zephyr/math/sle/iterative.h>
@@ -16,10 +17,10 @@ using namespace zephyr::math::iterative;
 using generator::Rectangle;
 using zephyr::utils::Stopwatch;
 using zephyr::utils::threads;
+using zephyr::utils::mpi;
 
 constexpr double sigma = 2.5;
-constexpr bool axial = false;
-constexpr bool criterion = false; // true - критерий по оператору, false - по температуре
+constexpr bool axial = true;
 
 double exact_solution(const Cell& cell, double t) {
 	double q = 10.0;
@@ -60,12 +61,13 @@ double func(const Cell& cell, double t) {
 	return 0.0;
 }
 
-void set_flags(Mesh &mesh, Storable<double> u, operator_t OpL) {
+void set_flags(Mesh &mesh, Storable<double> u, operator_t OpL, bool criterion = false) {
     if (!mesh.adaptive()) { return; }
 
     // Пороги (относительный и абсолютный) на разбиение
     const double rxi = 5.0e-2, axi = 1.0e-3;
 
+	mesh.sync(u);
     mesh.for_each([&](Cell cell) {
         cell.set_flag(-1);
 
@@ -101,7 +103,10 @@ void callback(Mesh& mesh, Storable<double> u, int iter_num, double r_err) {
 	// log << "Iteration: " << iter_num << "; Error: " << std::sqrt(norm_r) << std::endl;
 }
 
-int main() {
+int main(int argc, char** argv) {
+    mpi::handler handler(argc, argv);
+    threads::init(argc, argv);
+    threads::info();
   	//Многопоточность
 	threads::on();
 
@@ -118,16 +123,20 @@ int main() {
     Storable<double> u_next = mesh.add<double>("u_next");
 	Storable<double> u_temp = mesh.add<double>("u_temp");
 	Storable<double> u_curr = mesh.add<double>("u_curr");
-    Storable<double> u_orig = mesh.add<double>("u_orig");
-	Storable<double> u_diff = mesh.add<double>("u_diff");
+
+	double t_curr = 0.02;
+	double t_end  = 0.25;
+
+	double tau = 0.001;
+	double nu = 0.6;
 
     //Файл для записи
     PvdFile pvd("poisson", "output");
 
     //Переменные для хранения на файле
     pvd.variables.add_cell_data("u_approx", u_next);
-    pvd.variables.add_cell_data("u_orig", u_orig);
-	pvd.variables.add_cell_data("u_diff", u_diff);
+    pvd.variables += {"u_orig", [&](Cell& cell) -> double {return exact_solution(cell, t_curr);}};
+	pvd.variables += {"u_diff", [&](Cell& cell) -> double {return std::abs(cell[u_curr] - exact_solution(cell, t_curr));}};
 
 	// Действие оператора L(u_coef) @ u.
 	auto OpL = [](const Cell& cell, Storable<double> u_coef, Storable<double> u) -> double {
@@ -145,12 +154,6 @@ int main() {
 		return res;
 	};
 
-	double t_curr = 0.02;
-	double t_end  = 0.25;
-
-	double tau = 0.001;
-	double nu = 0.6;
-
 	rhs_t RHS = [&](const Cell& cell) -> double {
 		double V = cell.volume(axial);
 		return V * cell[u_curr] - tau * (1 - nu) * OpL(cell, u_curr, u_curr) + tau * V * func(cell, t_curr);
@@ -164,15 +167,13 @@ int main() {
 	// Точное значение
 	mesh.for_each(
 		[&](Cell cell) {
-			cell[u_orig] = exact_solution(cell, t_curr);
 			cell[u_next] = exact_solution(cell, t_curr);
-			cell[u_diff] = std::abs(cell[u_orig] - cell[u_next]);
 			cell[u_curr] = cell[u_next];
 			cell[u_temp] = cell[u_next];
 		}
 	);
 
-	mesh.set_max_level(3);
+//	mesh.set_max_level(3);
 	Distributor distr;
 	distr.merge = [&](const Children &children, Cell &parent) {
   		double sum = 0.0;
@@ -182,16 +183,12 @@ int main() {
   		parent[u_next] = sum / parent.volume(axial);
   		parent[u_curr] = parent[u_next];
   		parent[u_temp] = parent[u_next];
-  		parent[u_orig] = exact_solution(parent, t_curr);
-  		parent[u_diff] = std::abs(parent[u_orig] - parent[u_next]);
 	};
 	distr.split = [&](const Cell &parent, Children &children) {
   		for (auto child: children) {
     		child[u_next] = parent[u_next];
     		child[u_curr] = parent[u_curr];
     		child[u_temp] = parent[u_temp];
-    		child[u_orig] = exact_solution(child, t_curr);
-    		child[u_diff] = std::abs(child[u_orig] - child[u_next]);
   		}
 	};
 	mesh.set_distributor(distr);
@@ -205,6 +202,7 @@ int main() {
 //		.callback = callback,
     };
 	unsigned log_period = 10;
+	constexpr bool criterion = false; // true - критерий по оператору, false - по температуре
 
     // Решатель
 	unsigned n_step = 0, max_iters_outer = 30;
@@ -212,9 +210,8 @@ int main() {
 	while (t_curr < t_end) {
 		if (n_step % log_period == 0) {
 			double err = mesh.sum([&](Cell cell) -> double {
-				cell[u_orig] = exact_solution(cell, t_curr);
-				cell[u_diff] = std::abs(cell[u_orig] - cell[u_next]);
-				return cell[u_diff] * cell[u_diff] * cell.volume(axial);
+				double diff = std::abs(exact_solution(cell, t_curr) - cell[u_next]);
+				return diff * diff * cell.volume(axial);
 			}, 0.0);
 			err = std::sqrt(err);
 
@@ -226,8 +223,9 @@ int main() {
 		}
 
 		for (int k = 0; k < max_iters_outer; ++k) {
+			mesh.sync(u_next, u_curr, u_temp);
 			bicgstab(mesh, u_next, OpA, RHS, opts);
-			Eigen::Vector2d tmp = mesh.sum([&](Cell cell) {
+			auto tmp = mesh.sum([&](Cell cell) {
 				double res_diff = std::pow(cell[u_next] - cell[u_temp], 2);
 				cell[u_temp] = cell[u_next];
 				return Eigen::Vector2d({res_diff, std::pow(cell[u_next], 2)});
@@ -250,10 +248,10 @@ int main() {
 		return axial ? cell[u_next] * cell.volume(true) * 2 * M_PI : cell[u_next] * cell.volume();
 	}, 0.0);
 
-	std::cout << "Energy: " << energy << std::endl;
+	mpi::cout << "Energy: " << energy << "\n";
     elapsed.stop();
 
-    std::cout << "Elapsed time: " << elapsed.extended_time()
-              << " ( " << elapsed.milliseconds() << " ms)" << std::endl;
+    mpi::cout << "Elapsed time: " << elapsed.extended_time()
+              << " ( " << elapsed.milliseconds() << " ms)\n";
     return 0;
 }

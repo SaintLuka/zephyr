@@ -14,23 +14,10 @@ using generator::Rectangle;
 using zephyr::utils::Stopwatch;
 using zephyr::utils::threads;
 
-double left_x(const Cell& cell) {
-    return 0.0;
-}
-
-double right_x(const Cell& cell) {
-  	double y = cell.y();
-    return std::sin(5) * std::cos(M_PI * std::pow(y, 2) / 2);
-}
-
-double left_y(const Cell& cell) {
-  	double x = cell.x();
-    return std::sin(5 * x);
-}
-
-double right_y(const Cell& cell) {
-    double x = cell.x();
-  	return -std::sin(5 * x);
+template <class Point>
+double exact_solution(const Point& p) {
+	double x = p.x(), y = p.y();
+	return std::sin(5 * x) * std::cos(M_PI * std::pow(y, 2) / 2);
 }
 
 double func(const Cell& cell) {
@@ -61,8 +48,6 @@ operator_t OpL = [](const Cell& cell, Storable<double> u) {
 };
 
 rhs_t RHS = [](const Cell& cell) {
-	constexpr double eps = 1.0e-3;
-
 	Vector3d cell_c = cell.center();
 
     double res = func(cell) * cell.volume();
@@ -71,24 +56,11 @@ rhs_t RHS = [](const Cell& cell) {
     		Vector3d face_c = face.center();
     		Vector3d face_n = face.normal();
           	double coef = face.area() / (face_c - cell_c).norm();
-    		if (face_n.x() < -eps) {
-               	res += left_x(cell) * coef;
-            } else if (face_n.x() > +eps) {
-              	res += right_x(cell) * coef;
-            } else if (face_n.y() < -eps) {
-              	res += left_y(cell) * coef;
-            } else if (face_n.y() > +eps) {
-            	res += right_y(cell) * coef;
-            }
+    		res += exact_solution(face) * coef;
     	}
 	}
     return res;
 };
-
-double exact_solution(const Cell& cell) {
-  	double x = cell.x(), y = cell.y();
-    return std::sin(5 * x) * std::cos(M_PI * std::pow(y, 2) / 2);
-}
 
 int main() {
   	// Многопоточность
@@ -103,24 +75,14 @@ int main() {
 
     // Переменные для хранения на сетке
     Storable<double> u_cur = mesh.add<double>("u_cur");
-    Storable<double> u_orig = mesh.add<double>("u_orig");
-	Storable<double> u_diff = mesh.add<double>("u_diff");
 
     // Файл для записи
     PvdFile pvd("poisson", "output");
 
 	// Переменные для хранения на файле
 	pvd.variables.add_cell_data("u_approx", u_cur);
-	pvd.variables.add_cell_data("u_orig", u_orig);
-	pvd.variables.add_cell_data("u_diff", u_diff);
-
-	// Точное значение
-	mesh.for_each(
-		[&](Cell cell) {
-			cell[u_orig] = exact_solution(cell);
-			cell[u_diff] = std::abs(cell[u_orig] - cell[u_cur]);
-		}
-	);
+	pvd.variables += {"u_orig", [&](Cell& cell) -> double {return exact_solution(cell);}};
+	pvd.variables += {"u_diff", [&](Cell& cell) -> double {return std::abs(cell[u_cur] - exact_solution(cell));}};
 
 	// Замер скорости
 	Stopwatch elapsed;
@@ -136,14 +98,9 @@ int main() {
     // Решатель
     elapsed.resume();
     bicgstab(mesh, u_cur, OpL, RHS, opts);
-	mesh.for_each(
-		[&](Cell cell) {
-			cell[u_diff] = std::abs(cell[u_orig] - cell[u_cur]);
-		}
-	);
 	elapsed.stop();
 
-	double err = mesh.max([&](Cell cell) -> double { return cell[u_diff]; });
+	double err = mesh.max([&](Cell cell) -> double { return std::abs(cell[u_cur] - exact_solution(cell)); });
 	std::cout << "Max error: " << err << std::endl;
 
     std::cout << "Elapsed time: " << elapsed.extended_time()
